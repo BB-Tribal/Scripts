@@ -606,7 +606,10 @@ function showRabaHelp(){
 //  🎨 CSS DEL REDISEÑO (paleta rosa & malva + tablas heredadas)
 // ============================================================
 function injectRabaCSS(){
-    if(document.getElementById("raba-css")) return;
+    // Si el script se vuelve a ejecutar sin recargar, la hoja vieja se sustituye por la nueva
+    // (antes se salía aquí y se quedaban los estilos de una versión anterior).
+    let oldCss = document.getElementById("raba-css");
+    if(oldCss) oldCss.remove();
 
     // Fuentes (Google Fonts: redondeadas + elegantes). Solo tipografías.
     if(!document.getElementById("raba-fonts")){
