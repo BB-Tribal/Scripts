@@ -47,6 +47,57 @@ if(typeof(TWMap) !="undefined" )
     var RABA_FONT_KEY = "balanceadorRabaFont";
     var currentFont = RABA_FONTS[0];
 
+    // ============================================================
+    //  🎨 TEMAS DE COLOR (se aplican como variables CSS --r-*)
+    //  p1..p4 = degradado principal (claro → oscuro) · ink = texto
+    //  line/soft/card/bg/alt/surface = fondos y bordes · good/bad = superávit/déficit
+    // ============================================================
+    var RABA_THEME_KEY = "balanceadorRabaTheme";
+    var RABA_BASE_LIGHT = {
+        surface:"#ffffff", "good":"#047857", "good-bg":"#d1fae5", "bad":"#9d174d", "bad-bg":"#fce7f3"
+    };
+    var RABA_THEMES = [
+        { id:"rosa", label:"Rosa & Malva", tag:"Original 💖", vars:{
+            p1:"#ff6fae", p2:"#e84393", p3:"#c850c0", p4:"#9b59b6", ink:"#6a1b54", ink2:"#9a5a82",
+            line:"#f8c8dc", soft:"#f3e0f7", card:"#fff0f7", bg:"#fffafd", alt:"#fdf4f9", scroll:"#ffb3d1" }},
+        { id:"corporativo", label:"Corporativo", tag:"Profesional", vars:{
+            p1:"#3b82f6", p2:"#2563eb", p3:"#1d4ed8", p4:"#1e3a8a", ink:"#0f172a", ink2:"#475569",
+            line:"#cbd5e1", soft:"#e2e8f0", card:"#f1f5f9", bg:"#f8fafc", alt:"#f8fafc", scroll:"#94a3b8" }},
+        { id:"grafito", label:"Grafito", tag:"Profesional", vars:{
+            p1:"#52525b", p2:"#3f3f46", p3:"#27272a", p4:"#18181b", ink:"#18181b", ink2:"#71717a",
+            line:"#d4d4d8", soft:"#e4e4e7", card:"#f4f4f5", bg:"#fafafa", alt:"#f7f7f8", scroll:"#a1a1aa" }},
+        { id:"esmeralda", label:"Esmeralda", tag:"Moderno", vars:{
+            p1:"#2dd4bf", p2:"#0d9488", p3:"#0f766e", p4:"#115e59", ink:"#134e4a", ink2:"#4b7c78",
+            line:"#99f6e4", soft:"#ccfbf1", card:"#f0fdfa", bg:"#fbfffe", alt:"#f3fdfb", scroll:"#5eead4" }},
+        { id:"atardecer", label:"Atardecer", tag:"Moderno", vars:{
+            p1:"#fb923c", p2:"#f97316", p3:"#ea580c", p4:"#c2410c", ink:"#431407", ink2:"#9a3412",
+            line:"#fed7aa", soft:"#ffedd5", card:"#fff7ed", bg:"#fffbf5", alt:"#fff8ef", scroll:"#fdba74" }},
+        { id:"medianoche", label:"Medianoche", tag:"Oscuro 🌙", vars:{
+            p1:"#818cf8", p2:"#6366f1", p3:"#8b5cf6", p4:"#7c3aed", ink:"#e2e8f0", ink2:"#94a3b8",
+            line:"#334155", soft:"#1e293b", card:"#1e293b", bg:"#0f172a", alt:"#162033", scroll:"#475569",
+            surface:"#111827", "good":"#6ee7b7", "good-bg":"#064e3b", "bad":"#fda4af", "bad-bg":"#4c0519" }},
+        { id:"tribal", label:"Tribal", tag:"Clásico ⚔️", vars:{
+            p1:"#c08a4d", p2:"#8b5a2b", p3:"#6b4423", p4:"#4a2f18", ink:"#3b2a1a", ink2:"#7a5c3e",
+            line:"#d9c3a0", soft:"#efe2c8", card:"#f6ecd9", bg:"#fbf5ea", alt:"#f8efdf", scroll:"#c9a978" }}
+    ];
+    var currentTheme = RABA_THEMES[0];
+
+    function rabaHexToRgb(hex){
+        let h = hex.replace("#","");
+        if(h.length === 3) h = h.replace(/(.)/g,"$1$1");
+        return parseInt(h.substr(0,2),16)+","+parseInt(h.substr(2,2),16)+","+parseInt(h.substr(4,2),16);
+    }
+
+    // Escribe las variables del tema activo en una hoja propia: todo el panel cambia al instante
+    function applyRabaTheme(){
+        let v = Object.assign({}, RABA_BASE_LIGHT, currentTheme.vars);
+        let decl = Object.keys(v).map(k=> `--r-${k}:${v[k]};`).join("");
+        decl += `--r-p2-rgb:${rabaHexToRgb(v.p2)};--r-p3-rgb:${rabaHexToRgb(v.p3)};--r-ink-rgb:${rabaHexToRgb(v.ink)};`;
+        let el = document.getElementById("raba-theme");
+        if(!el){ el = document.createElement("style"); el.id = "raba-theme"; document.head.appendChild(el); }
+        el.textContent = `:root{${decl}}`;
+    }
+
     // Compatibilidad con el motor original (estas variables se siguen leyendo
     // en createTable / createTableResults / createMapInfo).
     var textColor = RABA.textMain;
@@ -54,6 +105,7 @@ if(typeof(TWMap) !="undefined" )
     
     async function main(){
         initializationTheme()
+        applyRabaTheme()
         injectRabaCSS()
         createMainInterface()
         changeTheme()
@@ -245,7 +297,7 @@ function createMainInterface(){
     function updateRangeStyle(el){
         let v = parseFloat(el.value);
         let pct = v / (parseFloat(el.max) || 1) * 100;
-        el.style.background = "linear-gradient(90deg,#ff6fae " + pct + "%,#f8c8dc " + pct + "%)";
+        el.style.background = "linear-gradient(90deg,var(--r-p1) " + pct + "%,var(--r-line) " + pct + "%)";
         let disp = document.getElementById("raba_factor_display");
         if(disp) disp.textContent = v.toFixed(2);
     }
@@ -280,7 +332,30 @@ function changeTheme(){
             <span class="raba-font-name" style="font-family:${f.stack}">${f.label}</span>
             <span class="raba-font-sample" style="font-family:${f.stack}">Recursos 123 💖</span>
         </div>`).join("");
+    let themeCards = RABA_THEMES.map(t => {
+        let v = Object.assign({}, RABA_BASE_LIGHT, t.vars);
+        return `
+        <div class="raba-theme-card ${t.id===currentTheme.id?"raba-theme-active":""}" data-theme="${t.id}">
+            <div class="raba-theme-preview" style="background:${v.bg};border-color:${v.line};">
+                <div class="raba-theme-bar" style="background:linear-gradient(135deg,${v.p1},${v.p3} 60%,${v.p4});"></div>
+                <div class="raba-theme-lines">
+                    <span style="background:${v.ink};width:70%;"></span>
+                    <span style="background:${v.ink2};width:45%;"></span>
+                    <span style="background:${v.p2};width:30%;"></span>
+                </div>
+            </div>
+            <div class="raba-theme-meta">
+                <span class="raba-theme-name">${t.label}</span>
+                <span class="raba-theme-tag">${t.tag}</span>
+            </div>
+        </div>`;
+    }).join("");
     return `<div class="raba-sett-section">
+        <div class="raba-sett-label">🎨 Estilo de color</div>
+        <div class="raba-sett-sub">Cambia todos los colores del panel. Se guarda automáticamente.</div>
+        <div class="raba-theme-grid">${themeCards}</div>
+    </div>
+    <div class="raba-sett-section">
         <div class="raba-sett-label">🔤 Tipografía</div>
         <div class="raba-sett-sub">Elige el estilo de letra del panel. Se guarda automáticamente.</div>
         <div class="raba-font-grid">${fontCards}</div>
@@ -304,7 +379,7 @@ function openRabaSettings(){
                     <div class="raba-head-logo">⚙️</div>
                     <div class="raba-head-text">
                         <div class="raba-head-title">Ajustes</div>
-                        <div class="raba-head-sub">Personaliza la tipografía del panel</div>
+                        <div class="raba-head-sub">Personaliza colores y tipografía del panel</div>
                     </div>
                 </div>
                 <div class="raba-head-btns">
@@ -319,6 +394,17 @@ function openRabaSettings(){
     applyRabaFont();
     $("#raba-sett-close").on("click", ()=> $("#raba-sett-overlay").remove());
     $("#raba-sett-overlay").on("mousedown",(e)=>{ if(e.target.id==="raba-sett-overlay") $("#raba-sett-overlay").remove(); });
+    $("#raba-sett-overlay").on("click",".raba-theme-card", function(){
+        let found = RABA_THEMES.find(t => t.id === $(this).data("theme"));
+        if(!found) return;
+        currentTheme = found;
+        try{ localStorage.setItem(RABA_THEME_KEY, found.id); } catch(e){}
+        applyRabaTheme();
+        $(".raba-theme-card").removeClass("raba-theme-active");
+        $(this).addClass("raba-theme-active");
+        // el slider pinta su degradado en línea: refrescarlo
+        $("#nr_average_factor").trigger("input");
+    });
     $("#raba-sett-overlay").on("click",".raba-font-card", function(){
         let id = $(this).data("font");
         let found = RABA_FONTS.find(f => f.id === id);
@@ -339,7 +425,7 @@ function showRabaLoader(msg, sub){
     let msgg = msg || "Calculando balanceo...";
     let subb = sub || "Leyendo producción, transportes y plantillas de construcción";
     $("body").append(`
-    <div id="raba-loader" class="raba-root" style="position:fixed;inset:0;z-index:100002;display:flex;align-items:center;justify-content:center;background:rgba(106,27,84,0.42);backdrop-filter:blur(4px);">
+    <div id="raba-loader" class="raba-root" style="position:fixed;inset:0;z-index:100002;display:flex;align-items:center;justify-content:center;background:rgba(var(--r-ink-rgb),0.42);backdrop-filter:blur(4px);">
         <div class="raba-loader-box">
             <div class="raba-loader-spinner"></div>
             <div class="raba-loader-title">${msgg}</div>
@@ -349,14 +435,18 @@ function showRabaLoader(msg, sub){
         </div>
     </div>`);
     applyRabaFont();
-    let w = 5, dir = 1;
-    window._rabaLoaderTimer = setInterval(function(){
-        w += dir * 1.5;
-        if(w >= 88 || w <= 5) dir *= -1;
-        let bar = document.getElementById("raba-loader-bar");
-        if(bar) bar.style.width = w + "%";
-    }, 80);
 }
+
+// Progreso real: porcentaje + texto del paso actual (sustituye a la barra que rebotaba)
+function setRabaProgress(pct, title, note){
+    let bar = document.getElementById("raba-loader-bar");
+    if(bar && pct != null){ bar.style.transition = "width .25s"; bar.style.width = Math.max(2, Math.min(100, pct)) + "%"; }
+    if(title){ let t = document.querySelector("#raba-loader .raba-loader-title"); if(t) t.textContent = title; }
+    if(note != null){ let c = document.getElementById("raba-loader-count"); if(c) c.textContent = note; }
+}
+function rabaLoaderNote(note){ setRabaProgress(null, null, note); }
+// Cede el control al navegador para que pinte la barra antes de un cálculo pesado
+function rabaYield(){ return new Promise(r=> setTimeout(r, 0)); }
 
 function hideRabaLoader(){
     clearInterval(window._rabaLoaderTimer);
@@ -371,9 +461,9 @@ function showRabaLoaderError(title, desc){
     if(!box) return;
     box.innerHTML = `
         <div style="font-size:38px;line-height:1;margin-bottom:12px;">⚠️</div>
-        <div class="raba-loader-title" style="color:#e84393;">${title}</div>
+        <div class="raba-loader-title" style="color:var(--r-p2);">${title}</div>
         <div class="raba-loader-sub" style="margin-bottom:18px;">${desc}</div>
-        <button id="raba-loader-back" style="padding:9px 24px;border:none;border-radius:20px;cursor:pointer;font-size:13px;font-weight:700;color:#fff;font-family:inherit;background:linear-gradient(135deg,#ff6fae,#c850c0);box-shadow:0 4px 14px rgba(232,67,147,.35);">← Volver</button>
+        <button id="raba-loader-back" style="padding:9px 24px;border:none;border-radius:20px;cursor:pointer;font-size:13px;font-weight:700;color:#fff;font-family:inherit;background:linear-gradient(135deg,var(--r-p1),var(--r-p3));box-shadow:0 4px 14px rgba(var(--r-p2-rgb),.35);">← Volver</button>
     `;
     document.getElementById("raba-loader-back").onclick = function(){
         $("#raba-loader").remove();
@@ -532,22 +622,22 @@ function injectRabaCSS(){
 
 /* ===== Overlay base ===== */
 .raba-overlay{position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;
-    background:rgba(106,27,84,0.30);backdrop-filter:blur(3px);animation:rabaFade .2s ease;}
+    background:rgba(var(--r-ink-rgb),0.30);backdrop-filter:blur(3px);animation:rabaFade .2s ease;}
 @keyframes rabaFade{from{opacity:0}to{opacity:1}}
 @keyframes rabaPop{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}
 
 /* ===== Modal ===== */
 .raba-modal{width:min(720px,96vw);max-height:92vh;display:flex;flex-direction:column;overflow:hidden;
-    background:#fffafd;border-radius:20px;
-    box-shadow:0 18px 60px rgba(200,80,192,0.42),0 3px 12px rgba(0,0,0,.14);
-    border:1.5px solid #f8c8dc;animation:rabaPop .22s ease;}
+    background:var(--r-bg);border-radius:20px;
+    box-shadow:0 18px 60px rgba(var(--r-p3-rgb),0.42),0 3px 12px rgba(0,0,0,.14);
+    border:1.5px solid var(--r-line);animation:rabaPop .22s ease;}
 .raba-modal-narrow{width:min(440px,94vw);}
 .raba-modal-wide{width:min(860px,96vw);max-height:94vh;}
 .raba-root *{box-sizing:border-box;}
 
 /* ===== Header ===== */
 .raba-header{padding:12px 16px 11px;display:flex;align-items:center;justify-content:space-between;gap:10px;
-    background:linear-gradient(135deg,#ff6fae 0%,#c850c0 55%,#9b59b6 100%);
+    background:linear-gradient(135deg,var(--r-p1) 0%,var(--r-p3) 55%,var(--r-p4) 100%);
     border-bottom:1px solid rgba(255,255,255,.06);}
 .raba-head-brand{display:flex;align-items:center;gap:10px;flex:1;min-width:0;}
 .raba-head-logo{width:36px;height:36px;flex-shrink:0;background:rgba(255,255,255,.15);
@@ -566,133 +656,145 @@ function injectRabaCSS(){
 /* ===== Body ===== */
 .raba-body{padding:14px 18px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;}
 .raba-body::-webkit-scrollbar{width:6px;}
-.raba-body::-webkit-scrollbar-thumb{background:#ffb3d1;border-radius:10px;}
-.raba-body::-webkit-scrollbar-track{background:#f3e0f7;}
+.raba-body::-webkit-scrollbar-thumb{background:var(--r-scroll);border-radius:10px;}
+.raba-body::-webkit-scrollbar-track{background:var(--r-soft);}
 
 /* ===== Lista de opciones (iOS-style) ===== */
 .raba-cfg-list{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
 
 /* ── Fila estándar (icono + texto | control) ── */
 .raba-cfg-row{
-    background:#fff0f7;border:1.5px solid #f8c8dc;border-radius:12px;
+    background:var(--r-card);border:1.5px solid var(--r-line);border-radius:12px;
     padding:11px 13px;display:flex;align-items:center;justify-content:space-between;gap:10px;
     align-self:stretch;
     transition:border-color .15s;}
-.raba-cfg-row:hover{border-color:#ff6fae;}
+.raba-cfg-row:hover{border-color:var(--r-p1);}
 .raba-cfg-info{display:flex;align-items:center;gap:9px;flex:1;min-width:0;}
 .raba-cfg-icon{font-size:18px;line-height:1;flex-shrink:0;}
-.raba-cfg-title{font-size:13px;font-weight:700;color:#6a1b54;
+.raba-cfg-title{font-size:13px;font-weight:700;color:var(--r-ink);
     display:flex;align-items:center;gap:5px;flex-wrap:wrap;line-height:1.3;}
-.raba-cfg-desc{font-size:11px;color:#9a5a82;margin-top:3px;line-height:1.5;}
-.raba-tag{font-size:9px;font-weight:700;color:#c850c0;background:#f3e0f7;
-    padding:1px 7px;border-radius:20px;border:1px solid #f8c8dc;flex-shrink:0;}
+.raba-cfg-desc{font-size:11px;color:var(--r-ink2);margin-top:3px;line-height:1.5;}
+.raba-tag{font-size:9px;font-weight:700;color:var(--r-p3);background:var(--r-soft);
+    padding:1px 7px;border-radius:20px;border:1px solid var(--r-line);flex-shrink:0;}
 
 /* ── Fila del slider (factor) ── */
 .raba-cfg-slider-card{
-    background:#fff0f7;border:1.5px solid #f8c8dc;border-radius:12px;
+    background:var(--r-card);border:1.5px solid var(--r-line);border-radius:12px;
     padding:11px 13px;display:flex;flex-direction:column;justify-content:center;gap:7px;
     align-self:stretch;
     transition:border-color .15s;}
-.raba-cfg-slider-card:hover{border-color:#ff6fae;}
+.raba-cfg-slider-card:hover{border-color:var(--r-p1);}
 .raba-cfg-slider-head{display:flex;align-items:center;justify-content:space-between;gap:8px;}
-.raba-slider-num{font-size:20px;font-weight:800;color:#e84393;flex-shrink:0;}
+.raba-slider-num{font-size:20px;font-weight:800;color:var(--r-p2);flex-shrink:0;}
 .raba-range{-webkit-appearance:none;width:100%;height:6px;border-radius:20px;
-    background:linear-gradient(90deg,#ff6fae 100%,#f8c8dc 100%);
+    background:linear-gradient(90deg,var(--r-p1) 100%,var(--r-line) 100%);
     outline:none;cursor:pointer;}
 .raba-range::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;
-    background:#e84393;border:3px solid #fff;
-    box-shadow:0 2px 8px rgba(232,67,147,.45);cursor:pointer;transition:transform .12s;}
+    background:var(--r-p2);border:3px solid #fff;
+    box-shadow:0 2px 8px rgba(var(--r-p2-rgb),.45);cursor:pointer;transition:transform .12s;}
 .raba-range::-webkit-slider-thumb:hover{transform:scale(1.12);}
 .raba-range::-moz-range-thumb{width:20px;height:20px;border-radius:50%;
-    border:3px solid #fff;background:#e84393;cursor:pointer;}
+    border:3px solid #fff;background:var(--r-p2);cursor:pointer;}
 
 /* ===== Toggle capacidad (1000 / 1500) ===== */
-.raba-cap-toggle{display:flex;gap:0;flex-shrink:0;border:2px solid #ff6fae;border-radius:20px;overflow:hidden;}
-.raba-cap-btn{padding:5px 14px;font-size:13px;font-weight:700;color:#e84393;background:#fff;
+.raba-cap-toggle{display:flex;gap:0;flex-shrink:0;border:2px solid var(--r-p1);border-radius:20px;overflow:hidden;}
+.raba-cap-btn{padding:5px 14px;font-size:13px;font-weight:700;color:var(--r-p2);background:var(--r-surface);
     border:none;cursor:pointer;transition:all .15s;font-family:inherit;}
-.raba-cap-btn.raba-cap-active{background:linear-gradient(135deg,#ff6fae,#c850c0);color:#fff;}
-.raba-cap-btn:hover:not(.raba-cap-active){background:#fff0f7;}
+.raba-cap-btn.raba-cap-active{background:linear-gradient(135deg,var(--r-p1),var(--r-p3));color:#fff;}
+.raba-cap-btn:hover:not(.raba-cap-active){background:var(--r-card);}
 
 /* ===== Stepper ===== */
 .raba-stepper{display:flex;align-items:center;gap:6px;flex-shrink:0;}
-.raba-step-btn{width:28px;height:28px;border-radius:50%;border:2px solid #ff6fae;background:#fff;
-    color:#e84393;font-size:16px;font-weight:700;cursor:pointer;
+.raba-step-btn{width:28px;height:28px;border-radius:50%;border:2px solid var(--r-p1);background:var(--r-surface);
+    color:var(--r-p2);font-size:16px;font-weight:700;cursor:pointer;
     display:flex;align-items:center;justify-content:center;transition:all .15s;flex-shrink:0;}
-.raba-step-btn:hover{background:#ff6fae;color:#fff;transform:scale(1.08);}
-input.raba-step-val{width:48px;text-align:center;font-size:14px;font-weight:700;color:#6a1b54;
-    background:#fff;border:1.5px solid #f8c8dc;border-radius:9px;
+.raba-step-btn:hover{background:var(--r-p1);color:#fff;transform:scale(1.08);}
+input.raba-step-val{width:48px;text-align:center;font-size:14px;font-weight:700;color:var(--r-ink);
+    background:var(--r-surface);border:1.5px solid var(--r-line);border-radius:9px;
     padding:4px 2px;outline:none;font-family:inherit;
     -moz-appearance:textfield;}
 input.raba-step-val::-webkit-inner-spin-button,
 input.raba-step-val::-webkit-outer-spin-button{-webkit-appearance:none;}
-input.raba-step-val:focus{border-color:#e84393;box-shadow:0 0 0 2px rgba(232,67,147,.14);}
+input.raba-step-val:focus{border-color:var(--r-p2);box-shadow:0 0 0 2px rgba(var(--r-p2-rgb),.14);}
 
 /* ===== Toggle switch ===== */
 .raba-switch{display:flex;align-items:center;cursor:pointer;flex-shrink:0;}
 .raba-switch input{display:none;}
-.raba-slider-toggle{width:40px;height:22px;border-radius:20px;background:#f8c8dc;
+.raba-slider-toggle{width:40px;height:22px;border-radius:20px;background:var(--r-line);
     position:relative;transition:background .2s;}
 .raba-slider-toggle::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;
-    border-radius:50%;background:#fff;transition:transform .2s;
+    border-radius:50%;background:var(--r-surface);transition:transform .2s;
     box-shadow:0 1px 4px rgba(0,0,0,.22);}
-.raba-switch input:checked + .raba-slider-toggle{background:linear-gradient(135deg,#ff6fae,#c850c0);}
+.raba-switch input:checked + .raba-slider-toggle{background:linear-gradient(135deg,var(--r-p1),var(--r-p3));}
 .raba-switch input:checked + .raba-slider-toggle::after{transform:translateX(18px);}
 
 /* ===== Botón principal ===== */
 .raba-btn-primary{width:100%;padding:11px;border:none;border-radius:12px;cursor:pointer;
     font-size:14px;font-weight:800;color:#fff;font-family:inherit;letter-spacing:.3px;
-    background:linear-gradient(135deg,#ff6fae 0%,#e84393 50%,#c850c0 100%);
-    box-shadow:0 5px 18px rgba(232,67,147,.40);transition:transform .12s,box-shadow .15s,filter .15s;}
-.raba-btn-primary:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(232,67,147,.54);filter:brightness(1.05);}
+    background:linear-gradient(135deg,var(--r-p1) 0%,var(--r-p2) 50%,var(--r-p3) 100%);
+    box-shadow:0 5px 18px rgba(var(--r-p2-rgb),.40);transition:transform .12s,box-shadow .15s,filter .15s;}
+.raba-btn-primary:hover{transform:translateY(-2px);box-shadow:0 8px 24px rgba(var(--r-p2-rgb),.54);filter:brightness(1.05);}
 .raba-btn-primary:active{transform:translateY(0);}
 
 /* ===== Settings overlay ===== */
 .raba-sett-section{display:flex;flex-direction:column;gap:8px;}
-.raba-sett-label{font-size:12px;font-weight:800;color:#6a1b54;}
-.raba-sett-sub{font-size:10.5px;color:#9a5a82;}
+.raba-sett-label{font-size:12px;font-weight:800;color:var(--r-ink);}
+.raba-sett-sub{font-size:10.5px;color:var(--r-ink2);}
 .raba-font-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px;}
 @media(max-width:480px){.raba-font-grid{grid-template-columns:1fr;}}
-.raba-font-card{background:#fff;border:1.5px solid #f8c8dc;border-radius:11px;
+.raba-font-card{background:var(--r-surface);border:1.5px solid var(--r-line);border-radius:11px;
     padding:9px 12px;cursor:pointer;display:flex;flex-direction:column;gap:2px;
     transition:border-color .15s,box-shadow .15s;}
-.raba-font-card:hover{border-color:#ff6fae;}
-.raba-font-active{border-color:#e84393;background:linear-gradient(135deg,#fff,#fff0f7);
-    box-shadow:0 0 0 2px rgba(232,67,147,.18);}
-.raba-font-name{font-size:12px;font-weight:700;color:#6a1b54;}
-.raba-font-sample{font-size:13px;color:#9a5a82;}
+.raba-font-card:hover{border-color:var(--r-p1);}
+.raba-font-active{border-color:var(--r-p2);background:linear-gradient(135deg,var(--r-surface),var(--r-card));
+    box-shadow:0 0 0 2px rgba(var(--r-p2-rgb),.18);}
+.raba-theme-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;}
+.raba-theme-card{background:var(--r-surface);border:1.5px solid var(--r-line);border-radius:12px;padding:7px;
+    cursor:pointer;display:flex;flex-direction:column;gap:6px;transition:border-color .15s,box-shadow .15s,transform .12s;}
+.raba-theme-card:hover{border-color:var(--r-p1);transform:translateY(-1px);}
+.raba-theme-active{border-color:var(--r-p2);box-shadow:0 0 0 2px rgba(var(--r-p2-rgb),.25);}
+.raba-theme-preview{border:1px solid;border-radius:8px;overflow:hidden;height:48px;display:flex;flex-direction:column;}
+.raba-theme-bar{height:14px;flex-shrink:0;}
+.raba-theme-lines{display:flex;flex-direction:column;gap:4px;padding:6px 8px;}
+.raba-theme-lines span{display:block;height:4px;border-radius:4px;}
+.raba-theme-meta{display:flex;flex-direction:column;gap:1px;padding:0 2px;}
+.raba-theme-name{font-size:12px;font-weight:700;color:var(--r-ink);}
+.raba-theme-tag{font-size:10px;color:var(--r-ink2);}
+.raba-font-name{font-size:12px;font-weight:700;color:var(--r-ink);}
+.raba-font-sample{font-size:13px;color:var(--r-ink2);}
 
 /* ===== Footer ===== */
-.raba-footer{padding:7px 14px;text-align:center;font-size:10.5px;color:#9a5a82;
-    background:#fff0f7;border-top:1.5px solid #f8c8dc;font-style:italic;}
-.raba-footer strong{color:#e84393;font-style:normal;}
+.raba-footer{padding:7px 14px;text-align:center;font-size:10.5px;color:var(--r-ink2);
+    background:var(--r-card);border-top:1.5px solid var(--r-line);font-style:italic;}
+.raba-footer strong{color:var(--r-p2);font-style:normal;}
 
 /* ===== Ayuda ===== */
 .raba-help-body{display:flex;flex-direction:column;gap:8px;}
-.raba-help-section{background:#fff0f7;border:1.5px solid #f8c8dc;
+.raba-help-section{background:var(--r-card);border:1.5px solid var(--r-line);
     border-radius:12px;padding:11px 13px;display:flex;flex-direction:column;gap:5px;}
-.raba-help-section.raba-help-tips{background:#f3e0f7;}
-.raba-help-stitle{font-size:12.5px;font-weight:800;color:#e84393;margin-bottom:2px;}
-.raba-help-p{font-size:12px;color:#6a1b54;line-height:1.55;margin:0;}
+.raba-help-section.raba-help-tips{background:var(--r-soft);}
+.raba-help-stitle{font-size:12.5px;font-weight:800;color:var(--r-p2);margin-bottom:2px;}
+.raba-help-p{font-size:12px;color:var(--r-ink);line-height:1.55;margin:0;}
 .raba-help-list{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:6px;}
-.raba-help-list li{font-size:11.5px;color:#6a1b54;line-height:1.5;
+.raba-help-list li{font-size:11.5px;color:var(--r-ink);line-height:1.5;
     display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;}
 .raba-help-tag{display:inline-block;font-size:10px;font-weight:700;
-    color:#6a1b54;background:#fff;border:1px solid #f8c8dc;
+    color:var(--r-ink);background:var(--r-surface);border:1px solid var(--r-line);
     border-radius:7px;padding:2px 8px;white-space:nowrap;flex-shrink:0;}
 
 /* ===== Loader (Fase 2) ===== */
-.raba-loader-box{background:#fff;border-radius:18px;padding:26px 32px;min-width:260px;
-    box-shadow:0 18px 48px rgba(200,80,192,.35);text-align:center;}
-.raba-loader-spinner{width:36px;height:36px;border:3px solid #f3e0f7;
-    border-top-color:#e84393;border-radius:50%;
+.raba-loader-box{background:var(--r-surface);border-radius:18px;padding:26px 32px;min-width:260px;
+    box-shadow:0 18px 48px rgba(var(--r-p3-rgb),.35);text-align:center;}
+.raba-loader-spinner{width:36px;height:36px;border:3px solid var(--r-soft);
+    border-top-color:var(--r-p2);border-radius:50%;
     animation:rabaSpin .75s linear infinite;margin:0 auto 14px;}
 @keyframes rabaSpin{to{transform:rotate(360deg);}}
-.raba-loader-title{font-size:14px;font-weight:800;color:#6a1b54;margin-bottom:4px;}
-.raba-loader-sub{font-size:10.5px;color:#9a5a82;margin-bottom:14px;line-height:1.4;}
-.raba-loader-bar-wrap{background:#f3e0f7;border-radius:20px;height:6px;overflow:hidden;}
-.raba-loader-bar{height:100%;background:linear-gradient(90deg,#ff6fae,#e84393);
+.raba-loader-title{font-size:14px;font-weight:800;color:var(--r-ink);margin-bottom:4px;}
+.raba-loader-sub{font-size:10.5px;color:var(--r-ink2);margin-bottom:14px;line-height:1.4;}
+.raba-loader-bar-wrap{background:var(--r-soft);border-radius:20px;height:6px;overflow:hidden;}
+.raba-loader-bar{height:100%;background:linear-gradient(90deg,var(--r-p1),var(--r-p2));
     border-radius:20px;transition:width .08s;}
-.raba-loader-count{font-size:10.5px;color:#9a5a82;margin-top:7px;}
+.raba-loader-count{font-size:10.5px;color:var(--r-ink2);margin-top:7px;}
 
 /* ===== Resultados (Fase 3) ===== */
 .raba-results-body{overflow-y:auto;max-height:calc(90vh - 130px);padding:14px 16px;
@@ -707,17 +809,17 @@ input.raba-step-val:focus{border-color:#e84393;box-shadow:0 0 0 2px rgba(232,67,
 #raba-results-overlay table.scriptTableBalancerResult,
 .raba-dialog table{
     width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px;
-    color:#6a1b54;background:#fff;border-radius:14px;overflow:hidden;
-    box-shadow:0 3px 12px rgba(232,67,147,.10);}
+    color:var(--r-ink);background:var(--r-surface);border-radius:14px;overflow:hidden;
+    box-shadow:0 3px 12px rgba(var(--r-p2-rgb),.10);}
 #raba-results-overlay table td,.raba-dialog table td{
-    padding:8px 10px;text-align:center;border-bottom:1px solid #f3e0f7;}
+    padding:8px 10px;text-align:center;border-bottom:1px solid var(--r-soft);}
 #raba-results-overlay table tr:first-child td,.raba-dialog table tr:first-child td{
-    background:linear-gradient(135deg,#ff6fae,#c850c0);color:#fff;font-weight:700;border:none;}
+    background:linear-gradient(135deg,var(--r-p1),var(--r-p3));color:#fff;font-weight:700;border:none;}
 #raba-results-overlay table tr:first-child td a,
 #raba-results-overlay table tr:first-child td font{color:#fff !important;}
-#raba-results-overlay table.scriptTableAlternate tr:nth-child(even):not(:first-child){background:#fff0f7;}
-#raba-results-overlay table tr:hover:not(:first-child){background:#f3e0f7;}
-#raba-results-overlay table a{color:#e84393;text-decoration:none;}
+#raba-results-overlay table.scriptTableAlternate tr:nth-child(even):not(:first-child){background:var(--r-card);}
+#raba-results-overlay table tr:hover:not(:first-child){background:var(--r-soft);}
+#raba-results-overlay table a{color:var(--r-p2);text-decoration:none;}
 #raba-results-overlay table a:hover{text-decoration:underline;}
 #raba-results-overlay table img{width:16px;height:16px;vertical-align:middle;}
 #raba-results-overlay .btn_send,
@@ -725,79 +827,79 @@ input.raba-step-val:focus{border-color:#e84393;box-shadow:0 0 0 2px rgba(232,67,
 .raba-dialog input.btn{
     border:none;border-radius:9px;cursor:pointer;padding:6px 14px;font-size:12px;font-weight:700;
     color:#fff;font-family:inherit;
-    background:linear-gradient(135deg,#ff6fae,#e84393);
-    box-shadow:0 2px 7px rgba(232,67,147,.3);transition:transform .12s,filter .15s;}
+    background:linear-gradient(135deg,var(--r-p1),var(--r-p2));
+    box-shadow:0 2px 7px rgba(var(--r-p2-rgb),.3);transition:transform .12s,filter .15s;}
 #raba-results-overlay .btn_send:hover,
 #raba-results-overlay input.btn:hover{transform:translateY(-1px);filter:brightness(1.06);}
 #raba-results-overlay .btn_send:disabled{opacity:.5;cursor:not-allowed;}
 
 /* ===== Celdas surplus / deficit ===== */
-.raba-cell-surplus{background:#d1fae5 !important;color:#047857 !important;font-weight:700;}
-.raba-cell-deficit{background:#fce7f3 !important;color:#9d174d !important;font-weight:700;}
+.raba-cell-surplus{background:var(--r-good-bg) !important;color:var(--r-good) !important;font-weight:700;}
+.raba-cell-deficit{background:var(--r-bad-bg) !important;color:var(--r-bad) !important;font-weight:700;}
 
 /* ===== raba-dlg-body (showRabaDlg) ===== */
 .raba-dlg-body{padding:16px 18px;overflow-y:auto;max-height:calc(88vh - 130px);}
 .raba-dlg-body::-webkit-scrollbar{width:7px;}
-.raba-dlg-body::-webkit-scrollbar-thumb{background:#ff8fc7;border-radius:10px;}
-.raba-dlg-body::-webkit-scrollbar-track{background:#f3e0f7;}
+.raba-dlg-body::-webkit-scrollbar-thumb{background:var(--r-scroll);border-radius:10px;}
+.raba-dlg-body::-webkit-scrollbar-track{background:var(--r-soft);}
 .raba-dlg-body table.scriptTable,
 .raba-dlg-body table.scriptTableBalancerResult,
 .raba-dlg-body table.scriptTableInner{
     width:100%;border-collapse:separate;border-spacing:0;font-size:12.5px;
-    color:#6a1b54;background:#fff;border-radius:14px;overflow:hidden;
-    box-shadow:0 3px 12px rgba(232,67,147,.10);}
+    color:var(--r-ink);background:var(--r-surface);border-radius:14px;overflow:hidden;
+    box-shadow:0 3px 12px rgba(var(--r-p2-rgb),.10);}
 .raba-dlg-body table td{
-    padding:8px 10px;text-align:center;border-bottom:1px solid #f3e0f7;white-space:nowrap;}
+    padding:8px 10px;text-align:center;border-bottom:1px solid var(--r-soft);white-space:nowrap;}
 .raba-dlg-body table tr:first-child td{
-    background:linear-gradient(135deg,#ff6fae,#c850c0);color:#fff;font-weight:700;border:none;}
+    background:linear-gradient(135deg,var(--r-p1),var(--r-p3));color:#fff;font-weight:700;border:none;}
 .raba-dlg-body table tr:first-child td a{color:#fff !important;}
-.raba-dlg-body table tr:nth-child(even):not(:first-child){background:#fff0f7;}
-.raba-dlg-body table tr:hover:not(:first-child){background:#f3e0f7;}
-.raba-dlg-body table a{color:#e84393;text-decoration:none;}
+.raba-dlg-body table tr:nth-child(even):not(:first-child){background:var(--r-card);}
+.raba-dlg-body table tr:hover:not(:first-child){background:var(--r-soft);}
+.raba-dlg-body table a{color:var(--r-p2);text-decoration:none;}
 .raba-dlg-body table a:hover{text-decoration:underline;}
 
 /* ===== Results body ===== */
 .raba-results-body{padding:16px 20px;overflow-y:auto;display:flex;flex-direction:column;gap:14px;max-height:calc(92vh - 110px);}
 .raba-results-body::-webkit-scrollbar{width:6px;}
-.raba-results-body::-webkit-scrollbar-thumb{background:#ffb3d1;border-radius:10px;}
-.raba-results-body::-webkit-scrollbar-track{background:#f3e0f7;}
+.raba-results-body::-webkit-scrollbar-thumb{background:var(--r-scroll);border-radius:10px;}
+.raba-results-body::-webkit-scrollbar-track{background:var(--r-soft);}
 
 /* ===== Header row (tabs + info) ===== */
 .raba-res-header-row{display:flex;align-items:center;gap:10px;margin-bottom:8px;}
 
 /* ===== Tabs ===== */
 .raba-res-tabs{display:flex;gap:6px;}
-.raba-res-tab{padding:7px 16px;border-radius:20px;border:2px solid #f8c8dc;background:#fff;
-    color:#9a5a82;font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;transition:all .15s;}
-.raba-res-tab:hover{border-color:#ff6fae;color:#e84393;}
-.raba-res-tab-active{background:linear-gradient(135deg,#ff6fae,#c850c0)!important;color:#fff!important;border-color:transparent!important;}
+.raba-res-tab{padding:7px 16px;border-radius:20px;border:2px solid var(--r-line);background:var(--r-surface);
+    color:var(--r-ink2);font-size:12px;font-weight:700;cursor:pointer;font-family:inherit;transition:all .15s;}
+.raba-res-tab:hover{border-color:var(--r-p1);color:var(--r-p2);}
+.raba-res-tab-active{background:linear-gradient(135deg,var(--r-p1),var(--r-p3))!important;color:#fff!important;border-color:transparent!important;}
 
 /* ===== Stat cards ===== */
 .raba-stat-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;}
-.raba-stat-card{background:#fff;border:1.5px solid #f8c8dc;border-radius:16px;padding:14px 16px;
+.raba-stat-card{background:var(--r-surface);border:1.5px solid var(--r-line);border-radius:16px;padding:14px 16px;
     display:flex;flex-direction:column;gap:6px;
-    box-shadow:0 2px 10px rgba(232,67,147,.07);}
+    box-shadow:0 2px 10px rgba(var(--r-p2-rgb),.07);}
 .raba-stat-head{display:flex;align-items:center;gap:8px;margin-bottom:2px;}
 .raba-stat-img{width:20px;height:20px;}
-.raba-stat-name{font-size:13px;font-weight:800;color:#6a1b54;}
+.raba-stat-name{font-size:13px;font-weight:800;color:var(--r-ink);}
 .raba-stat-nums{text-align:right;}
-.raba-stat-big{font-size:22px;font-weight:800;color:#e84393;line-height:1;}
-.raba-stat-sub{font-size:10px;color:#9a5a82;margin-top:1px;}
-.raba-stat-divider{height:1px;background:#f8c8dc;margin:4px 0;}
+.raba-stat-big{font-size:22px;font-weight:800;color:var(--r-p2);line-height:1;}
+.raba-stat-sub{font-size:10px;color:var(--r-ink2);margin-top:1px;}
+.raba-stat-divider{height:1px;background:var(--r-line);margin:4px 0;}
 .raba-stat-row{display:flex;justify-content:space-between;align-items:center;}
-.raba-stat-key{font-size:11px;color:#9a5a82;}
-.raba-stat-val{font-size:12px;font-weight:700;color:#6a1b54;}
-.surplus-text{color:#047857!important;}
-.deficit-text{color:#be185d!important;}
+.raba-stat-key{font-size:11px;color:var(--r-ink2);}
+.raba-stat-val{font-size:12px;font-weight:700;color:var(--r-ink);}
+.surplus-text{color:var(--r-good)!important;}
+.deficit-text{color:var(--r-bad)!important;}
 
 /* ===== Empty state ===== */
 .raba-empty-state{display:flex;flex-direction:column;align-items:center;justify-content:center;
     gap:8px;padding:36px 20px;text-align:center;
-    background:#fff;border:1.5px solid #f8c8dc;border-radius:16px;
-    box-shadow:0 2px 12px rgba(232,67,147,.07);}
+    background:var(--r-surface);border:1.5px solid var(--r-line);border-radius:16px;
+    box-shadow:0 2px 12px rgba(var(--r-p2-rgb),.07);}
 .raba-empty-icon{font-size:40px;line-height:1;}
-.raba-empty-title{font-size:16px;font-weight:800;color:#6a1b54;}
-.raba-empty-desc{font-size:12px;color:#9a5a82;max-width:320px;line-height:1.5;}
+.raba-empty-title{font-size:16px;font-weight:800;color:var(--r-ink);}
+.raba-empty-desc{font-size:12px;color:var(--r-ink2);max-width:320px;line-height:1.5;}
 
 /* ===== Toast ===== */
 .raba-toast{position:fixed;bottom:28px;right:28px;z-index:999999;
@@ -810,37 +912,37 @@ input.raba-step-val:focus{border-color:#e84393;box-shadow:0 0 0 2px rgba(232,67,
 
 /* ===== Leyenda stats ===== */
 .raba-stat-legend{padding:12px 16px;margin-top:4px;
-    background:#fff;border:1.5px solid #f8c8dc;border-radius:14px;
-    box-shadow:0 2px 8px rgba(232,67,147,.06);}
-.raba-leg-title{font-size:11px;font-weight:800;color:#9a5a82;letter-spacing:.4px;text-transform:uppercase;margin-bottom:8px;}
+    background:var(--r-surface);border:1.5px solid var(--r-line);border-radius:14px;
+    box-shadow:0 2px 8px rgba(var(--r-p2-rgb),.06);}
+.raba-leg-title{font-size:11px;font-weight:800;color:var(--r-ink2);letter-spacing:.4px;text-transform:uppercase;margin-bottom:8px;}
 .raba-leg-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 20px;}
-.raba-leg-item{display:flex;align-items:flex-start;gap:8px;font-size:11.5px;color:#6a1b54;line-height:1.4;}
+.raba-leg-item{display:flex;align-items:flex-start;gap:8px;font-size:11.5px;color:var(--r-ink);line-height:1.4;}
 .raba-leg-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;margin-top:3px;}
 
 /* ===== Send table ===== */
-.raba-table-wrap{overflow:auto;border-radius:16px;box-shadow:0 2px 12px rgba(232,67,147,.09);max-height:310px;}
+.raba-table-wrap{overflow:auto;border-radius:16px;box-shadow:0 2px 12px rgba(var(--r-p2-rgb),.09);max-height:310px;}
 .raba-table-wrap::-webkit-scrollbar{width:6px;height:6px;}
-.raba-table-wrap::-webkit-scrollbar-thumb{background:#ffb3d1;border-radius:10px;}
-.raba-table-wrap::-webkit-scrollbar-track{background:#f3e0f7;}
-.raba-table-wrap table{width:100%;border-collapse:collapse;font-size:12.5px;color:#6a1b54;background:#fff;border-radius:16px;overflow:hidden;}
+.raba-table-wrap::-webkit-scrollbar-thumb{background:var(--r-scroll);border-radius:10px;}
+.raba-table-wrap::-webkit-scrollbar-track{background:var(--r-soft);}
+.raba-table-wrap table{width:100%;border-collapse:collapse;font-size:12.5px;color:var(--r-ink);background:var(--r-surface);border-radius:16px;overflow:hidden;}
 .raba-table-wrap table thead td{
-    background:linear-gradient(135deg,#ff6fae 0%,#c850c0 100%);color:#fff;font-weight:700;
+    background:linear-gradient(135deg,var(--r-p1) 0%,var(--r-p3) 100%);color:#fff;font-weight:700;
     padding:10px 12px;white-space:nowrap;text-align:center;
     position:sticky;top:0;z-index:2;}
 .raba-table-wrap table tbody tr td{
-    padding:9px 12px;border-bottom:1px solid #f3e0f7;text-align:center;
-    background:#fff!important;color:#6a1b54!important;font-weight:normal!important;transition:background .1s;}
-.raba-table-wrap table tbody tr:nth-child(even) td{background:#fdf4f9!important;}
-.raba-table-wrap table tbody tr:hover td{background:#f3e0f7!important;}
+    padding:9px 12px;border-bottom:1px solid var(--r-soft);text-align:center;
+    background:var(--r-surface)!important;color:var(--r-ink)!important;font-weight:normal!important;transition:background .1s;}
+.raba-table-wrap table tbody tr:nth-child(even) td{background:var(--r-alt)!important;}
+.raba-table-wrap table tbody tr:hover td{background:var(--r-soft)!important;}
 
 /* ===== Nr badge ===== */
-.raba-nr-badge{display:inline-block;background:linear-gradient(135deg,#ff6fae,#c850c0);color:#fff;font-weight:800;font-size:11px;
+.raba-nr-badge{display:inline-block;background:linear-gradient(135deg,var(--r-p1),var(--r-p3));color:#fff;font-weight:800;font-size:11px;
     padding:3px 9px;border-radius:20px;white-space:nowrap;}
 
 /* ===== Village link ===== */
 .raba-table-wrap a.raba-village-link,
 .raba-table-wrap tbody a.raba-village-link,
-.raba-table-wrap tbody tr td a.raba-village-link{color:#e84393!important;font-weight:700!important;text-decoration:none!important;}
+.raba-table-wrap tbody tr td a.raba-village-link{color:var(--r-p2)!important;font-weight:700!important;text-decoration:none!important;}
 .raba-table-wrap a.raba-village-link:hover{text-decoration:underline!important;}
 
 /* ===== Sort links ===== */
@@ -849,7 +951,7 @@ input.raba-step-val:focus{border-color:#e84393;box-shadow:0 0 0 2px rgba(232,67,
 
 /* ===== Send button ===== */
 .raba-send-btn{padding:6px 16px;border:none;border-radius:20px;cursor:pointer;font-size:12px;font-weight:700;
-    background:linear-gradient(135deg,#ff6fae,#c850c0);color:#fff;font-family:inherit;
+    background:linear-gradient(135deg,var(--r-p1),var(--r-p3));color:#fff;font-family:inherit;
     transition:opacity .15s,transform .12s;white-space:nowrap;letter-spacing:.2px;}
 .raba-send-btn:hover:not(:disabled){opacity:.85;transform:scale(1.05);}
 .raba-send-btn:disabled{opacity:.4;cursor:not-allowed;transform:none;}
@@ -858,48 +960,48 @@ input.raba-step-val:focus{border-color:#e84393;box-shadow:0 0 0 2px rgba(232,67,
 /* ===== Leyenda flotante mapa ===== */
 #raba-map-legend{
     position:fixed;bottom:24px;left:24px;z-index:100002;
-    background:#fff;border:1.5px solid #f8c8dc;border-radius:16px;
-    box-shadow:0 8px 32px rgba(200,80,192,.22);
+    background:var(--r-surface);border:1.5px solid var(--r-line);border-radius:16px;
+    box-shadow:0 8px 32px rgba(var(--r-p3-rgb),.22);
     min-width:260px;max-width:320px;overflow:hidden;
     font-family:inherit;}
 .rml-header{display:flex;align-items:center;justify-content:space-between;
     padding:10px 14px;
-    background:linear-gradient(135deg,#ff6fae,#c850c0);color:#fff;}
+    background:linear-gradient(135deg,var(--r-p1),var(--r-p3));color:#fff;}
 .rml-title{font-size:13px;font-weight:800;}
 .rml-close{background:rgba(255,255,255,.15);border:1px solid rgba(255,255,255,.2);
     color:#fff;border-radius:8px;width:24px;height:24px;cursor:pointer;font-size:12px;
     display:flex;align-items:center;justify-content:center;}
 .rml-legend-key{display:flex;gap:14px;padding:6px 14px;
-    background:#fff0f7;border-bottom:1px solid #f8c8dc;font-size:11px;}
+    background:var(--r-card);border-bottom:1px solid var(--r-line);font-size:11px;}
 .rml-rows{display:flex;flex-direction:column;gap:0;max-height:260px;overflow-y:auto;padding:6px 0;}
 .rml-rows::-webkit-scrollbar{width:4px;}
-.rml-rows::-webkit-scrollbar-thumb{background:#ffb3d1;border-radius:10px;}
-.rml-row{display:flex;align-items:center;gap:8px;padding:5px 14px;font-size:11.5px;color:#6a1b54;
-    border-bottom:1px solid #f3e0f7;}
+.rml-rows::-webkit-scrollbar-thumb{background:var(--r-scroll);border-radius:10px;}
+.rml-row{display:flex;align-items:center;gap:8px;padding:5px 14px;font-size:11.5px;color:var(--r-ink);
+    border-bottom:1px solid var(--r-soft);}
 .rml-row:last-child{border-bottom:none;}
 .rml-dot{width:13px;height:13px;border-radius:50%;flex-shrink:0;}
 .rml-zone{font-weight:700;flex:1;}
-.rml-aldeas{color:#9a5a82;font-size:10.5px;white-space:nowrap;}
+.rml-aldeas{color:var(--r-ink2);font-size:10.5px;white-space:nowrap;}
 .rml-send{color:#ff7eb3;font-weight:700;white-space:nowrap;min-width:52px;text-align:right;}
 .rml-get{color:#5fffb0;font-weight:700;white-space:nowrap;min-width:52px;text-align:right;
     filter:drop-shadow(0 0 1px #00000055);}
 .rml-header{cursor:grab;}
 .rml-header:active{cursor:grabbing;}
-.rml-footer{font-size:10px;color:#9a5a82;text-align:center;padding:7px 14px;
-    background:#fff0f7;border-top:1px solid #f8c8dc;display:flex;flex-direction:column;align-items:center;gap:4px;}
+.rml-footer{font-size:10px;color:var(--r-ink2);text-align:center;padding:7px 14px;
+    background:var(--r-card);border-top:1px solid var(--r-line);display:flex;flex-direction:column;align-items:center;gap:4px;}
 .rml-footer-tip{opacity:.7;}
 .rml-show-btn{padding:5px 14px;border:none;border-radius:20px;cursor:pointer;font-size:11px;font-weight:700;
-    background:linear-gradient(135deg,#ff6fae,#c850c0);color:#fff;font-family:inherit;transition:opacity .15s;}
+    background:linear-gradient(135deg,var(--r-p1),var(--r-p3));color:#fff;font-family:inherit;transition:opacity .15s;}
 .rml-show-btn:hover{opacity:.85;}
 
 /* ===== Hold-to-send (mantener pulsado) ===== */
 .raba-hold-bar{display:flex;justify-content:center;padding:0 0 2px;}
 .raba-hold-btn{display:flex;align-items:center;gap:12px;padding:12px 26px;width:100%;max-width:440px;justify-content:center;
-    background:linear-gradient(135deg,#ff6fae 0%,#e84393 50%,#c850c0 100%);border:none;border-radius:14px;cursor:pointer;
-    box-shadow:0 5px 18px rgba(232,67,147,.40);-webkit-tap-highlight-color:transparent;user-select:none;
+    background:linear-gradient(135deg,var(--r-p1) 0%,var(--r-p2) 50%,var(--r-p3) 100%);border:none;border-radius:14px;cursor:pointer;
+    box-shadow:0 5px 18px rgba(var(--r-p2-rgb),.40);-webkit-tap-highlight-color:transparent;user-select:none;
     position:relative;overflow:hidden;transition:transform .12s,box-shadow .12s;font-family:inherit;}
 .raba-hold-btn::after{content:"";position:absolute;inset:0;background:rgba(255,255,255,0);transition:background .15s;pointer-events:none;}
-.raba-hold-btn.raba-hold-active{transform:scale(.97);box-shadow:0 2px 10px rgba(232,67,147,.5);}
+.raba-hold-btn.raba-hold-active{transform:scale(.97);box-shadow:0 2px 10px rgba(var(--r-p2-rgb),.5);}
 .raba-hold-btn.raba-hold-active::after{background:rgba(255,255,255,.14);}
 .raba-hold-btn:disabled{opacity:.45;cursor:not-allowed;}
 .raba-hold-icon{font-size:20px;line-height:1;flex-shrink:0;filter:drop-shadow(0 2px 4px rgba(0,0,0,.2));}
@@ -985,6 +1087,12 @@ function initializationTheme(){
     } catch (e) {
         currentFont = RABA_FONTS[0];
     }
+    try {
+        let savedTheme = localStorage.getItem(RABA_THEME_KEY);
+        currentTheme = RABA_THEMES.find(t => t.id === savedTheme) || RABA_THEMES[0];
+    } catch (e) {
+        currentTheme = RABA_THEMES[0];
+    }
 }
 
 
@@ -1019,9 +1127,22 @@ async function balancingResources(){
 
     showRabaLoader("Recopilando datos de tus aldeas...", "Leyendo producción, transportes y plantillas de construcción");
     $("#div_container").remove();
+    setRabaProgress(5, "Leyendo producción de tus aldeas...", "Conectando...")
     let {list_production, map_farm_usage} = await getDataProduction().catch(err=>alert(err))
+    setRabaProgress(35, "Leyendo transportes en camino...", `${list_production.length} aldeas leídas`)
     let map_incoming = await getDataIncoming().catch(err=>alert(err))
-    let map_resources_get_AM_data = await getResourcesForAM(map_farm_usage).catch(err=>alert(err))
+
+    // Las plantillas del AM y los edificios solo hacen falta si se reserva tiempo de construcción
+    let needAM = time_construction_total > 0 || (maxConstruction && averageFactor <= 0.5)
+    let map_resources_get_AM_data
+    if(needAM){
+        setRabaProgress(50, "Leyendo plantillas de construcción...", "")
+        map_resources_get_AM_data = await getResourcesForAM(map_farm_usage).catch(err=>alert(err))
+    } else {
+        map_resources_get_AM_data = Array.from({length:100}, ()=> new Map())
+    }
+    setRabaProgress(88, "Calculando el balanceo...", `${list_production.length} aldeas`)
+    await rabaYield()
     let list_production_home=JSON.parse(JSON.stringify(list_production))
 
     let map_resources_get_AM;
@@ -1400,6 +1521,7 @@ async function balancingResources(){
     console.log("time process: "+(stop-start))
     
 
+    setRabaProgress(100, "¡Listo!", "")
     hideRabaLoader();
     showRabaResults(list_launches_mass, obj_stats, list_production, list_clusters_stats);
     if(constructionTimeCalculated){
@@ -1773,9 +1895,9 @@ function hitCountApi(){
 
 function getDataProduction(){
 
-    return new Promise((resolve,reject)=>{
+    return new Promise(async (resolve,reject)=>{
         let link_combined_production=game_data.link_base_pure+"overview_villages&mode=prod"
-        let dataPage = httpGet(link_combined_production)
+        let dataPage = await httpGetAsync(link_combined_production)
         const parser = new DOMParser();
         const htmlDoc = parser.parseFromString(dataPage, 'text/html');
         //get pages for all incoming
@@ -1813,7 +1935,7 @@ function getDataProduction(){
             else{
                 current_url="stop"
             }
-            console.log(current_url)
+            rabaPageTick(current_url)
             let start_ajax=new Date().getTime()
             if (urls.length >= 0 && current_url!="stop") {
                 $.ajax({
@@ -1933,9 +2055,9 @@ function getDataProduction(){
 ///////////////////////////////////////////////////////////////////get all resources from page incoming transport//////////////////////////////////////////////////
 
 function getDataIncoming(){
-    return new Promise((resolve,reject)=>{
+    return new Promise(async (resolve,reject)=>{
         let link_combined_production=game_data.link_base_pure+"overview_villages&mode=trader&type=inc"
-        let dataPage = httpGet(link_combined_production)
+        let dataPage = await httpGetAsync(link_combined_production)
         const parser = new DOMParser();
         const htmlDoc = parser.parseFromString(dataPage, 'text/html');
 
@@ -1973,7 +2095,7 @@ function getDataIncoming(){
             else{
                 current_url="stop"
             }
-            console.log(current_url)
+            rabaPageTick(current_url)
             let start_ajax=new Date().getTime()
             if (urls.length >= 0 && current_url!="stop") {
                 $.ajax({
@@ -2045,6 +2167,20 @@ function getDataIncoming(){
 
 
 
+// Versión asíncrona: no congela la página mientras espera al servidor
+function httpGetAsync(theUrl){
+    return new Promise((resolve,reject)=>{
+        $.ajax({ url: theUrl, method: "get", success: resolve, error: reject })
+    })
+}
+
+// Muestra en el loader qué página se está leyendo
+function rabaPageTick(url){
+    if(!url || url === "stop") return
+    rabaPageTick.n = (rabaPageTick.n || 0) + 1
+    rabaLoaderNote(`Páginas leídas: ${rabaPageTick.n}`)
+}
+
 function httpGet(theUrl){
     var xmlHttp = new XMLHttpRequest();
     xmlHttp.open( "GET", theUrl, false ); // false for synchronous request
@@ -2081,7 +2217,7 @@ async function createTable(list_launches,obj_stats,list_production,list_clusters
             let data = JSON.stringify(l.send_resources);
             rows += `<tr class="raba-send-row">
                 <td><span class="raba-nr-badge">${i+1}</span></td>
-                <td><a href="${game_data.link_base_pure}info_village&id=${l.target_id}" class="raba-village-link" style="color:#e84393!important;font-weight:700;text-decoration:none;">${l.name_destination}</a></td>
+                <td><a href="${game_data.link_base_pure}info_village&id=${l.target_id}" class="raba-village-link" style="color:var(--r-p2)!important;font-weight:700;text-decoration:none;">${l.name_destination}</a></td>
                 <td>${l.distance.toFixed(1)}</td>
                 <td><strong>${formatNumber(l.total_send)}</strong></td>
                 <td class="hide_mobile">${formatNumber(l.total_wood)}</td>
@@ -2151,10 +2287,10 @@ async function createTable(list_launches,obj_stats,list_production,list_clusters
         const legend = `<div class="raba-stat-legend">
             <div class="raba-leg-title">📖 Leyenda</div>
             <div class="raba-leg-grid">
-                <div class="raba-leg-item"><span class="raba-leg-dot" style="background:#e84393"></span><span><b>Total</b> — recursos almacenados en todas tus aldeas ahora mismo</span></div>
-                <div class="raba-leg-item"><span class="raba-leg-dot" style="background:#9a5a82"></span><span><b>Media</b> — cantidad media por aldea</span></div>
-                <div class="raba-leg-item"><span class="raba-leg-dot" style="background:#047857"></span><span><b>Superávit</b> — lo que sobra y puede enviarse a otras aldeas</span></div>
-                <div class="raba-leg-item"><span class="raba-leg-dot" style="background:#be185d"></span><span><b>Déficit</b> — lo que falta y necesita llegar de otras aldeas</span></div>
+                <div class="raba-leg-item"><span class="raba-leg-dot" style="background:var(--r-p2)"></span><span><b>Total</b> — recursos almacenados en todas tus aldeas ahora mismo</span></div>
+                <div class="raba-leg-item"><span class="raba-leg-dot" style="background:var(--r-ink2)"></span><span><b>Media</b> — cantidad media por aldea</span></div>
+                <div class="raba-leg-item"><span class="raba-leg-dot" style="background:var(--r-good)"></span><span><b>Superávit</b> — lo que sobra y puede enviarse a otras aldeas</span></div>
+                <div class="raba-leg-item"><span class="raba-leg-dot" style="background:var(--r-bad)"></span><span><b>Déficit</b> — lo que falta y necesita llegar de otras aldeas</span></div>
             </div>
         </div>`;
         return tabs + `<div class="raba-stat-cards">${cards}</div>` + legend;
@@ -2366,9 +2502,9 @@ function createTableResults(list_production){
         let cls_w = (parseInt(p.result_wood)  >= 0) ? "raba-cell-surplus" : "raba-cell-deficit";
         let cls_s = (parseInt(p.result_stone) >= 0) ? "raba-cell-surplus" : "raba-cell-deficit";
         let cls_i = (parseInt(p.result_iron)  >= 0) ? "raba-cell-surplus" : "raba-cell-deficit";
-        let mrchStyle = (p.merchantAvailable > 0) ? "color:#047857;font-weight:700" : "color:#9d174d;font-weight:700";
+        let mrchStyle = (p.merchantAvailable > 0) ? "color:var(--r-good);font-weight:700" : "color:var(--r-bad);font-weight:700";
         rows += `<tr>
-            <td><a href="${game_data.link_base_pure}info_village&id=${p.id}" style="color:#e84393;font-weight:700;text-decoration:none;">${p.coord}</a></td>
+            <td><a href="${game_data.link_base_pure}info_village&id=${p.id}" style="color:var(--r-p2);font-weight:700;text-decoration:none;">${p.coord}</a></td>
             <td>${formatNumber(p.points)}</td>
             <td><span style="${mrchStyle}">${p.merchantAvailable}</span>&nbsp;/&nbsp;${p.merchants_total}</td>
             <td>${formatNumber(parseInt(p.time_finished*10)/10)}</td>
@@ -2421,14 +2557,14 @@ function createTableClusters(list_clusters_stats){
     for(let i = 0; i < list_clusters_stats.length; i++){
         let c = list_clusters_stats[i];
         let resCell = (res, send, get) => `<div style="font-size:11px;text-align:left;display:flex;flex-direction:column;gap:2px;padding:3px 0;">
-            <span style="color:#6a1b54;"><b>Total:</b> ${formatNumber(res)}</span>
+            <span style="color:var(--r-ink);"><b>Total:</b> ${formatNumber(res)}</span>
             <span class="raba-cell-surplus">+${formatNumber(send)}</span>
             <span class="raba-cell-deficit">−${formatNumber(get)}</span>
         </div>`;
         rows += `<tr>
-            <td><span style="background:#ff6fae;color:#fff;font-weight:800;padding:3px 10px;border-radius:20px;white-space:nowrap;">${i+1}</span></td>
+            <td><span style="background:var(--r-p1);color:#fff;font-weight:800;padding:3px 10px;border-radius:20px;white-space:nowrap;">${i+1}</span></td>
             <td style="font-weight:700;">${formatNumber(c.nr_coords)}</td>
-            <td style="font-weight:700;color:#e84393;">${c.center}</td>
+            <td style="font-weight:700;color:var(--r-p2);">${c.center}</td>
             <td>${resCell(c.total_wood_cluster, c.total_wood_send, c.total_wood_get)}</td>
             <td>${resCell(c.total_stone_cluster, c.total_stone_send, c.total_stone_get)}</td>
             <td>${resCell(c.total_iron_cluster, c.total_iron_send, c.total_iron_get)}</td>
@@ -2495,133 +2631,75 @@ async function getResourcesForAM(map_farm_usage){
     let time_construction_total = 100
     let list_map_resources_get_AM = []
 
-    return new Promise((resolve,reject)=>{
-    
-        for(let current_time_construction=1;current_time_construction <= time_construction_total;current_time_construction++){
-            let map_resources_get_AM=new Map()
-            let map_buildings = new Map(JSON.parse(JSON.stringify(Array.from(map_buildings_data.entries()))))
+    // Una sola pasada por aldea (antes: 100 pasadas copiando todos los edificios en cada una).
+    // Para cada hora t, el resultado es el estado tras el primer "punto de control" en el que
+    // el tiempo acumulado supera t horas; igual que el cálculo original, pero sin repetirlo.
+    for(let t=0;t<time_construction_total;t++) list_map_resources_get_AM.push(new Map())
 
-            //add construction time for each building
-            Array.from(map_buildings.keys()).forEach(key=>{
-                if(key.includes("_time_queued")){
-                    map_resources_get_AM.set(key.replace("_time_queued",""),{
-                        total_wood:0,
-                        total_stone:0,
-                        total_iron:0,
-                        time_finished:Math.round(map_buildings.get(key)/3600)
-                    })
-                }
-            })
-    
-            Array.from(map_coord_templates.keys()).forEach(key=>{//for every coord which have a AM construction template
-                let coord=key
-                let count_time_construction=map_buildings.get(coord+"_time_queued")//if a village has already queued building then get time when last building is finished
-                let template_name=map_coord_templates.get(coord)//get name template for the current village and then get the whole template tree from AM
-                let list_template=map_construction_templates.get(template_name)
-                let farmCapacity = map_priortize_farm.get(template_name) / 100
-
-
-                // console.log("template_name",template_name)
-                // console.log(list_template)
-        
-                //special case if a village doesn't have farm to max lv then check if farm is >99% used and then request to build farm 1 lv
-                if(map_buildings.get(coord+"_farm")<30 && map_farm_usage.get(coord) >= farmCapacity){
-                    let lv_building_HQ=map_buildings.get(coord+"_main")
-                    let lv_building_current=map_buildings.get(coord+"_farm")//curent building from building page
-                    let obj_constants_buildings=map_constants_buildings.get("farm")
-    
-                    lv_building_current++;//increase farm level
-                    let list_info_construction=calculateTimeAndResConstruction(lv_building_HQ, lv_building_current, obj_constants_buildings)
-                    let time_construction=list_info_construction[0]
-                    let total_wood=list_info_construction[1]
-                    let total_stone=list_info_construction[2]
-                    let total_iron=list_info_construction[3]
-                    count_time_construction+=time_construction
-    
-                    map_resources_get_AM.set(coord,{
-                        total_wood:total_wood,
-                        total_stone:total_stone,
-                        total_iron:total_iron,
-                        time_finished:count_time_construction/3600
-                    })
-                }
-    
-    
-    
-                for(let i=0;i<list_template.length;i++){//for every building from AM template
-                    let name_building=list_template[i].name
-                    let key_building=coord+"_"+name_building//the key for getting current building from building page is 'coord_name(building)'
-        
-                    let lv_building_AM=list_template[i].level_absolute//level building from AM template
-                    let lv_building_current=map_buildings.get(key_building)//curent building from building page
-        
-                    
-                    if(lv_building_AM>lv_building_current){//means current building must be constructed
-                        let nr_levels=lv_building_AM-lv_building_current //lv building from AM can have 2-3 level above the current lv from building page
-                      
-                        for(let j=0;j<nr_levels;j++){
-                          
-                            //calculate time and resources needed for this lv
-                            lv_building_current++//need to construct this building with 1 lv
-                            let lv_building_HQ=map_buildings.get(coord+"_main")
-                            let obj_constants_buildings=map_constants_buildings.get(name_building)
-                            // console.log(`coord:${coord}, name_building: ${name_building} lv_building_current: ${lv_building_current}`)
-                            let list_info_construction=calculateTimeAndResConstruction(lv_building_HQ, lv_building_current, obj_constants_buildings)
-                            let time_construction=list_info_construction[0]
-                            let total_wood=list_info_construction[1]
-                            let total_stone=list_info_construction[2]
-                            let total_iron=list_info_construction[3]                        
-        
-    
-    
-                            count_time_construction+=time_construction
-                            //update map with res needed for this lv building
-                            if(map_resources_get_AM.has(coord)){
-                                let obj_update = map_resources_get_AM.get(coord)
-                                obj_update.total_wood += total_wood
-                                obj_update.total_stone += total_stone
-                                obj_update.total_iron += total_iron
-                                obj_update.time_finished = count_time_construction/3600
-                                map_resources_get_AM.set(coord,obj_update)
-                                
-                            }
-                            else{
-                                map_resources_get_AM.set(coord,{
-                                    total_wood:total_wood,
-                                    total_stone:total_stone,
-                                    total_iron:total_iron,
-                                    time_finished:count_time_construction/3600
-                                })
-                            }
-                       
-    
-    
-                            map_buildings.set(key_building,lv_building_current)
-                            
-                            if(count_time_construction > current_time_construction * 3600){//this village has reached the number of res needed( construction time )
-                                break;
-                            }
-        
-        
-                        }
-                    }
-        
-                    if(count_time_construction > current_time_construction * 3600){//this village has reached the number of res needed( construction time )
-                        break;
-                    }
-                }
-            })
-        
-            list_map_resources_get_AM.push(map_resources_get_AM)
-
+    // Entradas base: tiempo de cola ya existente en cada aldea
+    for(const [key,value] of map_buildings_data){
+        if(key.includes("_time_queued")){
+            let coord=key.replace("_time_queued","")
+            for(let t=0;t<time_construction_total;t++){
+                list_map_resources_get_AM[t].set(coord,{
+                    total_wood:0, total_stone:0, total_iron:0,
+                    time_finished:Math.round(value/3600)
+                })
+            }
         }
-    
-        // console.log("list_map_resources_get_AM",list_map_resources_get_AM)
-        resolve(list_map_resources_get_AM)
-    
-    })
+    }
 
+    for(const [coord,template_name] of map_coord_templates){
+        let count_time_construction=map_buildings_data.get(coord+"_time_queued")
+        let list_template=map_construction_templates.get(template_name)
+        let farmCapacity = map_priortize_farm.get(template_name) / 100
+        let levels=new Map() // niveles modificados solo para esta aldea
+        let getLevel=(name)=> levels.has(name) ? levels.get(name) : map_buildings_data.get(coord+"_"+name)
+        let state=null
+        let nextT=1
+        let checkpoint=()=>{
+            while(nextT<=time_construction_total && count_time_construction > nextT*3600){
+                if(state) list_map_resources_get_AM[nextT-1].set(coord,{...state})
+                nextT++
+            }
+        }
 
+        if(getLevel("farm")<30 && map_farm_usage.get(coord) >= farmCapacity){
+            let info=calculateTimeAndResConstruction(getLevel("main"), getLevel("farm")+1, map_constants_buildings.get("farm"))
+            count_time_construction+=info[0]
+            state={ total_wood:info[1], total_stone:info[2], total_iron:info[3], time_finished:count_time_construction/3600 }
+        }
+
+        for(let i=0;i<(list_template ? list_template.length : 0);i++){
+            if(nextT>time_construction_total) break
+            let name_building=list_template[i].name
+            let lv_building_AM=list_template[i].level_absolute
+            let lv_building_current=getLevel(name_building)
+            if(lv_building_AM>lv_building_current){
+                let nr_levels=lv_building_AM-lv_building_current
+                for(let j=0;j<nr_levels;j++){
+                    lv_building_current++
+                    let info=calculateTimeAndResConstruction(getLevel("main"), lv_building_current, map_constants_buildings.get(name_building))
+                    count_time_construction+=info[0]
+                    if(!state) state={ total_wood:0, total_stone:0, total_iron:0, time_finished:0 }
+                    state.total_wood+=info[1]
+                    state.total_stone+=info[2]
+                    state.total_iron+=info[3]
+                    state.time_finished=count_time_construction/3600
+                    levels.set(name_building,lv_building_current)
+                    checkpoint()
+                    if(nextT>time_construction_total) break
+                }
+            }
+            checkpoint()
+        }
+        // Horas que nunca se alcanzaron: la plantilla entera cabe, queda el estado final
+        if(state){
+            for(let t=nextT;t<=time_construction_total;t++) list_map_resources_get_AM[t-1].set(coord,{...state})
+        }
+    }
+
+    return list_map_resources_get_AM
 }
 
 
@@ -2629,7 +2707,7 @@ async function getResourcesForAM(map_farm_usage){
 
 
 function getTemplates(){
-    return new Promise((resolve,reject)=>{
+    return new Promise(async (resolve,reject)=>{
 
         if(game_data.features.AccountManager.active == false){//AM is not active
             resolve({
@@ -2637,13 +2715,14 @@ function getTemplates(){
                 map_construction_templates:new Map(),
                 map_priortize_farm: new Map()
             })
+            return
         }
 
 
 
 
         let link_combined_production=game_data.link_base_pure+"am_village"
-        let dataPage = httpGet(link_combined_production)
+        let dataPage = await httpGetAsync(link_combined_production)
         const parserMain = new DOMParser();
         const htmlDocMain = parserMain.parseFromString(dataPage, 'text/html');
         //get pages for all incoming
@@ -2681,7 +2760,7 @@ function getTemplates(){
             else{
                 current_url="stop"
             }
-            console.log(current_url)
+            rabaPageTick(current_url)
             let start_ajax=new Date().getTime()
             if (urls.length >= 0 && current_url!="stop") {
                 $.ajax({
@@ -2809,9 +2888,9 @@ function ajaxPromise(link){
 
 function getDataBuildings(){
 
-    return new Promise((resolve,reject)=>{
+    return new Promise(async (resolve,reject)=>{
         let link_combined_production=game_data.link_base_pure+"overview_villages&mode=buildings"
-        let dataPage = httpGet(link_combined_production)
+        let dataPage = await httpGetAsync(link_combined_production)
         const parser = new DOMParser();
         const htmlDoc = parser.parseFromString(dataPage, 'text/html');
         //get pages for all incoming
@@ -2850,7 +2929,7 @@ function getDataBuildings(){
             else{
                 current_url="stop"
             }
-            console.log(current_url)
+            rabaPageTick(current_url)
             let start_ajax=new Date().getTime()
             if (urls.length >= 0 && current_url!="stop") {
                 $.ajax({
@@ -3121,7 +3200,8 @@ function calculateTimeAndResConstruction(hq, level, obj_data) {
 function getClusters(data, options) {
     let result_cluster=[]
     let maxDistanceGlobal=999999;
-    let repeat=50;
+    // Con 1 sola zona el resultado es siempre el mismo: no tiene sentido repetirlo 50 veces
+    let repeat=(!options || !options.numberOfClusters || options.numberOfClusters<=1) ? 1 : 50;
 
     for(let rep=0;rep<repeat;rep++){
         let result=insideGetCluster(data,options)
