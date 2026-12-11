@@ -428,7 +428,7 @@ function showRabaResults(list_launches, obj_stats, list_production, list_cluster
         $("#rml-show-panel-btn").show();
     });
     function stopRabaHold(){
-        if(window._rabaHoldTimer){ clearInterval(window._rabaHoldTimer); window._rabaHoldTimer = null; }
+        if(window._rabaStopHold) window._rabaStopHold();
     }
     $("#raba-results-close").on("click", ()=>{ stopRabaHold(); $("#raba-results-overlay").remove(); });
     $("#raba-results-overlay").on("mousedown",(e)=>{ if(e.target.id==="raba-results-overlay"){ stopRabaHold(); $("#raba-results-overlay").remove(); } });
@@ -853,6 +853,7 @@ input.raba-step-val:focus{border-color:#e84393;box-shadow:0 0 0 2px rgba(232,67,
     transition:opacity .15s,transform .12s;white-space:nowrap;letter-spacing:.2px;}
 .raba-send-btn:hover:not(:disabled){opacity:.85;transform:scale(1.05);}
 .raba-send-btn:disabled{opacity:.4;cursor:not-allowed;transform:none;}
+.raba-row-sending td{opacity:.5;}
 
 /* ===== Leyenda flotante mapa ===== */
 #raba-map-legend{
@@ -1071,33 +1072,34 @@ async function balancingResources(){
     let list_production_home_cluster=[]
     let map_draw_on_map=new Map()
 
+    // Índice coord -> posición para no recorrer toda la lista por cada aldea (antes O(n²))
+    let index_by_coord=new Map()
+    for(let k=0;k<list_production.length;k++){
+        if(!index_by_coord.has(list_production[k].coord)) index_by_coord.set(list_production[k].coord,k)
+    }
+
     for(let i=0;i<clusters.length;i++){// for each cluster
         let list_coords=clusters[i].data
         let list_prod=[],list_prod_home=[]
-        // console.log(list_coords)
         for(let j=0;j<list_coords.length;j++){//for each village of a cluster
             let coord=list_coords[j].join("|")
-            for(let k=0;k<list_production.length;k++){//search in the main list 
-                if(list_production[k].coord == coord){
-                    list_prod.push(list_production[k])
-                    list_prod_home.push(list_production_home[k])
-                    console.log(`label_cluster: ${i}`)
+            let k=index_by_coord.get(coord)
+            if(k===undefined) continue
+            index_by_coord.delete(coord) // cada aldea solo una vez
+            list_prod.push(list_production[k])
+            list_prod_home.push(list_production_home[k])
 
-                    //add incoming and then show on the map
-                    let total_resources_get=0
-                    if(map_incoming.has(coord)){
-                        total_resources_get=map_incoming.get(coord).wood+map_incoming.get(coord).stone+map_incoming.get(coord).iron
-                    }
-                    map_draw_on_map.set(list_production[k].id,{
-                        label_cluster:i,
-                        villageId:list_production[k].id,
-                        total_resources_get:total_resources_get,
-                        total_resources_send:0
-                    })
-
-                    break;
-                }
+            //add incoming and then show on the map
+            let total_resources_get=0
+            if(map_incoming.has(coord)){
+                total_resources_get=map_incoming.get(coord).wood+map_incoming.get(coord).stone+map_incoming.get(coord).iron
             }
+            map_draw_on_map.set(list_production[k].id,{
+                label_cluster:i,
+                villageId:list_production[k].id,
+                total_resources_get:total_resources_get,
+                total_resources_send:0
+            })
         }
 
         list_production_cluster.push(list_prod)
@@ -1286,24 +1288,26 @@ async function balancingResources(){
     obj_stats.total_iron_home=Math.round(total_iron_home)
 
     ///////////////////////////////////////////////////////////end result of balancing//////////////////////////////
+    // Acumula entradas/salidas por coord en una sola pasada (antes aldeas × envíos)
+    let map_delta=new Map()
+    let addDelta=(coord,sign,l)=>{
+        let d=map_delta.get(coord)
+        if(!d){ d={wood:0,stone:0,iron:0}; map_delta.set(coord,d) }
+        d.wood+=sign*l.wood; d.stone+=sign*l.stone; d.iron+=sign*l.iron
+    }
+    for(let j=0;j<list_launches.length;j++){
+        addDelta(list_launches[j].coord_destination, 1,list_launches[j])
+        addDelta(list_launches[j].coord_origin,     -1,list_launches[j])
+    }
+    let avg_w=Math.round(avg_wood_total), avg_s=Math.round(avg_stone_total), avg_i=Math.round(avg_iron_total)
     for(let i=0;i<list_production.length;i++){
-        for(let j=0;j<list_launches.length;j++){
-            if(list_production[i].coord == list_launches[j].coord_destination){
-                list_production[i].wood +=list_launches[j].wood
-                list_production[i].stone+=list_launches[j].stone
-                list_production[i].iron +=list_launches[j].iron
-            }
-            else if(list_production[i].coord == list_launches[j].coord_origin){
-                list_production[i].wood -=list_launches[j].wood
-                list_production[i].stone-=list_launches[j].stone
-                list_production[i].iron -=list_launches[j].iron
-            }
-            list_production[i].result_wood =list_production[i].wood -Math.round(avg_wood_total)
-            list_production[i].result_stone=list_production[i].stone-Math.round(avg_stone_total)
-            list_production[i].result_iron =list_production[i].iron -Math.round(avg_iron_total)
-            list_production[i].result_total=list_production[i].result_wood+list_production[i].result_stone+list_production[i].result_iron
-        }
-
+        let p=list_production[i]
+        let d=map_delta.get(p.coord)
+        if(d){ p.wood+=d.wood; p.stone+=d.stone; p.iron+=d.iron }
+        p.result_wood =p.wood -avg_w
+        p.result_stone=p.stone-avg_s
+        p.result_iron =p.iron -avg_i
+        p.result_total=p.result_wood+p.result_stone+p.result_iron
     }
     list_production.sort((o1,o2)=>{
         return (o1.result_total>o2.result_total)?1:(o1.result_total<o2.result_total)?-1:0
@@ -1442,7 +1446,6 @@ function calculateLaunches(
     let total_wood_get_stats=0,total_stone_get_stats=0,total_iron_get_stats=0
 
     for(let i=0;i<list_production_cluster.length;i++){
-        console.log(`--------------cluster:${i}----------------`)
 
         let list_prod=list_production_cluster[i]
         let list_prod_home=list_production_home_cluster[i]
@@ -1699,6 +1702,9 @@ function calculateLaunches(
                     break;
                 }
             }
+            // Quita los emisores que ya no tienen nada que enviar: los siguientes destinos
+            // calculan distancias y ordenan una lista cada vez más corta.
+            list_res_send=list_res_send.filter(s=> s.wood>0 || s.stone>0 || s.iron>0)
         }
         total_wood_send_stats +=total_wood_send
         total_stone_send_stats+=total_stone_send
@@ -2073,7 +2079,7 @@ async function createTable(list_launches,obj_stats,list_production,list_clusters
         for(let i=0;i<list_launches.length;i++){
             let l = list_launches[i];
             let data = JSON.stringify(l.send_resources);
-            rows += `<tr id="delete_row">
+            rows += `<tr class="raba-send-row">
                 <td><span class="raba-nr-badge">${i+1}</span></td>
                 <td><a href="${game_data.link_base_pure}info_village&id=${l.target_id}" class="raba-village-link" style="color:#e84393!important;font-weight:700;text-decoration:none;">${l.name_destination}</a></td>
                 <td>${l.distance.toFixed(1)}</td>
@@ -2177,86 +2183,130 @@ async function createTable(list_launches,obj_stats,list_production,list_clusters
         document.getElementById("sort_iron").addEventListener("click",(e)=>{ e.preventDefault();
             list_launches.sort((a,b)=> b.total_iron-a.total_iron); reRender(); });
 
-        $(".btn_send").on("click", async(event)=>{
-            if($(event.target).is(":disabled")) return;
-            let target_id = $(event.target).attr("target_id");
-            let data = JSON.parse($(event.target).attr("data"));
-            $(".btn_send").attr("disabled", true);
-            let start = new Date().getTime();
-            sendResources(target_id, data);
-            let diff = new Date().getTime() - start;
-            window.setTimeout(()=>{
-                $(event.target).closest("#delete_row").remove();
-                $(".btn_send").attr("disabled", false);
-                if($("#table_view tbody tr").length === 0){
-                    $("#table_view").html(`<div class="raba-empty-state">
-                        <div class="raba-empty-icon">⚖️</div>
-                        <div class="raba-empty-title">¡Todo en equilibrio!</div>
-                        <div class="raba-empty-desc">Todos los envíos completados. Tus aldeas ya están perfectamente equilibradas.</div>
-                    </div>`);
-                    if(window._rabaHoldTimer){ clearInterval(window._rabaHoldTimer); window._rabaHoldTimer = null; }
-                    $("#raba_hold_bar").slideUp(150);
-                }
-            }, 200 - diff);
-        });
-
-        if(document.getElementsByClassName("btn_send").length > 0)
-            document.getElementsByClassName("btn_send")[0].focus();
-
-        window.onkeydown = function(e){
-            if(e.which == 13 && document.getElementsByClassName("btn_send").length > 0)
-                document.getElementsByClassName("btn_send")[0].click();
-        };
+        let first = document.querySelector("#table_view .btn_send");
+        if(first) first.focus();
     }
     bindSortAndSend();
 
+    ///////////////////////////////////////////envío (uno a la vez)/////////////////////////////////////////
+    // Un único flag "busy" en vez de desactivar todos los botones: con cientos de filas
+    // tocar cada botón en cada envío era lo que hacía que todo fuese a tirones.
+    let busy = false;
+    const MIN_GAP_MS = 200; // ritmo mínimo entre envíos (protección anti-spam del juego)
+
+    async function sendRow(btn){
+        if(busy || !btn) return false;
+        busy = true;
+        let row = btn.closest(".raba-send-row");
+        if(row) row.classList.add("raba-row-sending");
+        btn.disabled = true;
+        let t0 = Date.now();
+        let ok = await sendResources(btn.getAttribute("target_id"), JSON.parse(btn.getAttribute("data")));
+        let wait = MIN_GAP_MS - (Date.now() - t0);
+        if(wait > 0) await new Promise(r=> setTimeout(r, wait));
+        if(ok){
+            if(row) row.remove();
+        } else {
+            btn.disabled = false;
+            if(row) row.classList.remove("raba-row-sending");
+        }
+        busy = false;
+        if(!document.querySelector("#table_view .raba-send-row")) showAllDone();
+        return ok;
+    }
+
+    function showAllDone(){
+        $("#table_view").html(`<div class="raba-empty-state">
+            <div class="raba-empty-icon">⚖️</div>
+            <div class="raba-empty-title">¡Todo en equilibrio!</div>
+            <div class="raba-empty-desc">Todos los envíos completados. Tus aldeas ya están perfectamente equilibradas.</div>
+        </div>`);
+        $("#raba_hold_bar").slideUp(150);
+    }
+
+    // Delegación: un solo listener para toda la tabla (sobrevive a reordenar)
+    document.getElementById("table_view").addEventListener("click", (e)=>{
+        let btn = e.target.closest(".btn_send");
+        if(btn && !btn.disabled) sendRow(btn);
+    });
+
+    window.onkeydown = function(e){
+        if(e.which != 13 || busy) return;
+        let btn = document.querySelector("#table_view .btn_send:not(:disabled)");
+        if(btn){ e.preventDefault(); sendRow(btn); }
+    };
+
     ///////////////////////////////////////////mantener pulsado para enviar todo/////////////////////////////////////////
+    // Bucle secuencial: espera la respuesta de cada envío antes del siguiente.
+    // Solo se detiene al soltar o cuando ya no quedan filas (nunca por ir lento).
     function bindHoldSend(){
         let holdBtn = document.getElementById("raba_hold_btn");
         if(!holdBtn) return;
         let counterEl = document.getElementById("raba_hold_counter");
         let sentCount = 0;
+        let holding = false;
+        let looping = false;
 
-        function fireSend(){
-            let btn = document.querySelector(".btn_send:not(:disabled)");
-            if(!btn){ stopHold(); return; }
-            btn.click();
-            sentCount++;
-            if(counterEl) counterEl.textContent = sentCount;
-            if(navigator.vibrate) navigator.vibrate(15);
+        async function loop(){
+            if(looping) return;
+            looping = true;
+            let errors = 0;
+            while(holding){
+                let btn = document.querySelector("#table_view .btn_send:not(:disabled)");
+                if(!btn) break;                       // no quedan envíos
+                if(busy){ await new Promise(r=> setTimeout(r, 50)); continue; }
+                let ok = await sendRow(btn);
+                if(ok){
+                    errors = 0;
+                    sentCount++;
+                    if(counterEl) counterEl.textContent = sentCount;
+                    if(navigator.vibrate) navigator.vibrate(15);
+                } else if(++errors >= 3){
+                    rabaToast("⏸️ Varios errores seguidos, envío pausado", "error");
+                    break;
+                }
+            }
+            looping = false;
+            stopHold();
         }
         function startHold(e){
             e.preventDefault();
-            if(window._rabaHoldTimer) return;
+            holding = true;
             holdBtn.classList.add("raba-hold-active");
-            fireSend();
-            window._rabaHoldTimer = setInterval(fireSend, 260);
+            loop();
         }
         function stopHold(){
-            clearInterval(window._rabaHoldTimer);
-            window._rabaHoldTimer = null;
+            holding = false;
             holdBtn.classList.remove("raba-hold-active");
         }
+        window._rabaStopHold = stopHold;
         holdBtn.addEventListener("mousedown", startHold);
         holdBtn.addEventListener("touchstart", startHold, {passive:false});
+        holdBtn.addEventListener("contextmenu", e=> e.preventDefault()); // pulsación larga en móvil
         ["mouseup","mouseleave","touchend","touchcancel"].forEach(ev=> holdBtn.addEventListener(ev, stopHold));
+        window.addEventListener("blur", stopHold);
     }
     bindHoldSend();
 
 }
 
 
+// Una sola notificación que se reutiliza (antes se creaba un elemento nuevo por cada envío)
 function rabaToast(msg, type){
-    let id = "raba-toast-" + Date.now();
-    let bg = type === "error"
+    let el = document.getElementById("raba-toast");
+    if(!el){
+        el = document.createElement("div");
+        el.id = "raba-toast";
+        el.className = "raba-toast";
+        document.body.appendChild(el);
+    }
+    el.style.background = type === "error"
         ? "linear-gradient(135deg,#f43f5e,#e11d48)"
         : "linear-gradient(135deg,#34d399,#059669)";
-    $("body").append(`
-        <div id="${id}" class="raba-toast" style="background:${bg};">
-            <span>${msg}</span>
-        </div>`);
-    setTimeout(()=> $("#"+id).addClass("raba-toast-show"), 10);
-    setTimeout(()=>{ $("#"+id).removeClass("raba-toast-show"); setTimeout(()=> $("#"+id).remove(), 350); }, 3000);
+    el.textContent = msg;
+    requestAnimationFrame(()=> el.classList.add("raba-toast-show"));
+    clearTimeout(rabaToast._t);
+    rabaToast._t = setTimeout(()=> el.classList.remove("raba-toast-show"), 3000);
 }
 
 function formatNumber(number){
@@ -2406,12 +2456,25 @@ function sendResources(target_id,data) {
         "h" : window.csrf_token,     
     }
 
-    TribalWars.post("market",options, data, function(response) {
-        console.log(response)
-        rabaToast("📤 Recursos enviados correctamente", "success");
-    }, function(error){
-        console.log(error)
-        rabaToast("❌ Error al enviar los recursos", "error");
+    // Devuelve una promesa (true = enviado) para poder encadenar los envíos de uno en uno.
+    return new Promise(resolve=>{
+        let done = false;
+        let finish = (ok)=>{ if(done) return; done = true; clearTimeout(guard); resolve(ok); };
+        // Si el servidor no contesta, no bloqueamos el bucle para siempre
+        let guard = setTimeout(()=>{ rabaToast("⌛ El servidor tarda en responder", "error"); finish(false); }, 15000);
+        try{
+            TribalWars.post("market",options, data, function(response) {
+                rabaToast("📤 Recursos enviados correctamente", "success");
+                finish(true);
+            }, function(error){
+                console.log(error)
+                rabaToast("❌ Error al enviar los recursos", "error");
+                finish(false);
+            });
+        } catch(err){
+            console.log(err)
+            finish(false);
+        }
     });
 }
 
@@ -3329,7 +3392,6 @@ function addInfoOnMap(mapInfoResources,random_color){
     // console.log("sa mor eu de nu merge",mapInfoResources)
     TWMap.mapHandler.spawnSector = function (data, sector) {
         originalSpawnSector.call(TWMap.mapHandler, data, sector);
-        console.log(`spawn area map`)
 
         if(drawInfo==true){
             drawInfo=false
@@ -3362,7 +3424,6 @@ function addInfoOnMap(mapInfoResources,random_color){
 function createMapInfo(obj,random_color){
 
     try {
-        console.log(random_color)
         if(document.getElementById(`info_extra${obj.villageId}`) == null ){
             let greenColor="#026440"
             let redColor="#E80000"
