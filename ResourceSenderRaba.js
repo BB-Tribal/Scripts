@@ -466,7 +466,7 @@ if (game_data.player.sitter > 0) {
     URLReq = "game.php?&screen=overview_villages&mode=prod&page=-1&";
 }
 
-$.get(URLReq).done(function (page) {
+var rsVillagesReady = $.get(URLReq).done(function (page) {
     if ($("#mobileHeader")[0]) {
         allWoodObjects  = $(page).find(".res.mwood,.warn_90.mwood,.warn.mwood");
         allClayObjects  = $(page).find(".res.mstone,.warn_90.mstone,.warn.mstone");
@@ -580,7 +580,7 @@ function askCoordinate() {
 
 // ── Panel principal ──────────────────────────────────────────
 function createList() {
-    if (window._rsHoldTimer) { clearInterval(window._rsHoldTimer); window._rsHoldTimer = null; }
+    if (window._rsStopHold) window._rsStopHold();
     $("#rs-main-panel").remove();
 
     var targetImg    = sendBack[2] || "";
@@ -596,7 +596,9 @@ function createList() {
             villagesData[i].iron, villagesData[i].warehouseCapacity,
             villagesData[i].availableMerchants
         );
-        if (res.wood + res.stone + res.iron === 0) continue;
+        var resTotal = res.wood + res.stone + res.iron;
+        if (resTotal === 0) continue;
+        if (villagesData[i].alreadySent && resTotal < 1000) continue; // solo quedan restos de redondeo
         if (villagesData[i].id == sendBack[0]) continue;
         var coords = villagesData[i].coord.split('|');
         var dist = checkDistance(sendBack[5], sendBack[6], coords[0], coords[1]);
@@ -617,7 +619,7 @@ function createList() {
                 <div class="rs-vc-res"><span class="icon header iron"> </span><span class="rs-vc-res-val" style="color:#90b0c8">&nbsp;${numberWithCommas(d.res.iron)}</span></div>
             </div>
             <div class="rs-vc-foot">
-                <button class="rs-btn-send-card" onclick="sendResource(${d.v.id},${sendBack[0]},${d.res.wood},${d.res.stone},${d.res.iron},${d.idx})">${langShinko[17]}</button>
+                <button class="rs-btn-send-card" type="button" data-idx="${d.idx}">${langShinko[17]}</button>
             </div>
         </div>`;
     }).join('');
@@ -665,7 +667,7 @@ function createList() {
         <div class="rs-cards-section">
           <div class="rs-cards-head">
             <span class="rs-cards-title">${langShinko[11]}</span>
-            <span class="rs-cards-badge">${cardData.length}</span>
+            <span class="rs-cards-badge" id="rs-cards-count">${cardData.length}</span>
           </div>
           ${cardData.length ? `<div class="rs-hold-bar">
             <button class="rs-hold-btn" id="rs-hold-btn" type="button">
@@ -703,80 +705,173 @@ function createList() {
     $("#rs-help-btn").on("click", showRSHelp);
     bindRSThemeHandlers();
     bindRecentCoordsHandlers();
-    bindRSHoldSend();
+    bindRSSend(cardData, sendBack[0], sendBack[1], coordinate);
 
     var firstBtn = $(".rs-btn-send-card")[0];
     if (firstBtn) firstBtn.focus();
 }
 
-// ── Mantener pulsado para enviar todo (PC y móvil) ────────────
-function bindRSHoldSend() {
-    if (window._rsHoldTimer) { clearInterval(window._rsHoldTimer); window._rsHoldTimer = null; }
-    var holdBtn = document.getElementById("rs-hold-btn");
-    if (!holdBtn) return;
-    var counterEl = document.getElementById("rs-hold-counter");
-    var sentCount = 0;
+// ── Enviar recursos ──────────────────────────────────────────
+var RS_SEND_GAP_MS = 200; // 5 envíos por segundo
+var RS_MAX_ERRORS  = 15;  // errores seguidos antes de pausar (sesión caída, captcha...)
 
-    function fireSend() {
-        var btn = document.querySelector(".rs-btn-send-card:not(:disabled)");
-        if (!btn) { stopHold(); return; }
-        btn.click();
-        sentCount++;
-        if (counterEl) counterEl.textContent = sentCount;
-        if (navigator.vibrate) navigator.vibrate(15);
+// Devuelve una promesa: true = enviado, false = error, null = el servidor no contesta
+function postResource(sourceID, targetID, res) {
+    return new Promise(function (resolve) {
+        var guard = setTimeout(function () { resolve(null); }, 120000);
+        function finish(ok) { clearTimeout(guard); resolve(ok); }
+        try {
+            TribalWars.post("market", { ajaxaction: "map_send", village: sourceID },
+                { target_id: targetID, wood: res.wood, stone: res.stone, iron: res.iron },
+                function (e) {
+                    finish(true);
+                    Dialog.close();
+                    if (e && e.message) UI.SuccessMessage(e.message);
+                },
+                function (err) {
+                    finish(false);
+                    UI.ErrorMessage(typeof err === "string" && err ? err : "Error al enviar los recursos");
+                }
+            );
+        } catch (err) { console.log(err); finish(false); }
+    });
+}
+
+// Descuenta (sign = -1) o devuelve (sign = 1) lo enviado, para que "Recalcular" no repita envíos
+function applyToVillage(v, res, sign) {
+    v.wood  = Number(v.wood)  + sign * res.wood;
+    v.stone = Number(v.stone) + sign * res.stone;
+    v.iron  = Number(v.iron)  + sign * res.iron;
+    v.availableMerchants = Number(v.availableMerchants) + sign * Math.ceil((res.wood + res.stone + res.iron) / 1000);
+}
+
+// Envía a ritmo fijo SIN esperar la respuesta; la tarjeta desaparece al momento.
+// Si un envío falla, su tarjeta pasa al final y se sigue con el siguiente.
+// d.status: undefined = pendiente · "sending" · "sent" · "failed" · "unknown" (sin respuesta)
+function bindRSSend(cardData, targetID, targetName, targetCoord) {
+    var holdBtn = document.getElementById("rs-hold-btn");
+    var grid    = document.getElementById("rs-cards-grid");
+    if (!holdBtn || !grid) return;
+    var counterEl = document.getElementById("rs-hold-counter");
+    var subEl     = holdBtn.querySelector(".rs-hold-sub");
+    var byIdx = {};
+    cardData.forEach(function (d) { byIdx[d.idx] = d; d.card = document.getElementById("rs-card-" + d.idx); });
+    var inFlight = 0, lastSend = 0, sentCount = 0;
+    var holding = false, looping = false;
+
+    function canSend()   { return Date.now() - lastSend >= RS_SEND_GAP_MS; }
+    function nextCard()  { return cardData.find(function (d) { return !d.status; }); }
+    function hasFailed() { return cardData.some(function (d) { return d.status === "failed"; }); }
+
+    function refresh() {
+        $("#rs-cards-count").text(grid.children.length);
+        subEl.textContent = inFlight > 0
+            ? "esperando confirmación de " + inFlight + " · no cierres la página"
+            : "para enviar todas las aldeas";
+    }
+
+    async function sendCard(d) {
+        if (!d || (d.status && d.status !== "failed") || !canSend()) return false;
+        d.status = "sending";
+        lastSend = Date.now();
+        inFlight++;
+        d.card.remove();
+        applyToVillage(d.v, d.res, -1);
+        if (grid.isConnected) refresh();
+
+        var result = await postResource(d.v.id, targetID, d.res);
+        inFlight--;
+        // Sin respuesta puede haberse enviado igualmente: no se reintenta para no duplicar
+        d.status = result === true ? "sent" : result === null ? "unknown" : "failed";
+        if (result === true) {
+            d.v.alreadySent = true;
+            totalWoodSent  += d.res.wood;
+            totalStoneSent += d.res.stone;
+            totalIronSent  += d.res.iron;
+            $("#rs-wood-sent").text(numberWithCommas(totalWoodSent));
+            $("#rs-stone-sent").text(numberWithCommas(totalStoneSent));
+            $("#rs-iron-sent").text(numberWithCommas(totalIronSent));
+            saveRecentCoord(targetCoord, targetName);
+        } else {
+            if (result === false) applyToVillage(d.v, d.res, 1);
+            var btn = d.card.querySelector(".rs-btn-send-card");
+            btn.textContent = result === false ? "🔁 Reintentar" : "❓ Sin confirmar";
+            btn.disabled = result === null;
+            grid.appendChild(d.card);
+        }
+        if (!grid.isConnected) return result === true; // se ha recalculado mientras tanto
+        refresh();
+        if (cardData.every(function (x) { return x.status === "sent"; })) {
+            $(".rs-hold-bar").slideUp(150);
+            showRSAlert(langShinko[21]);
+        }
+        return result === true;
+    }
+
+    grid.addEventListener("click", function (e) {
+        var btn = e.target.closest(".rs-btn-send-card");
+        if (btn && !btn.disabled) sendCard(byIdx[btn.dataset.idx]);
+    });
+
+    async function loop() {
+        if (looping) return;
+        looping = true;
+        var errors = 0;
+        while (holding && errors < RS_MAX_ERRORS) {
+            if (!canSend()) { await new Promise(function (ok) { setTimeout(ok, 20); }); continue; }
+            var d = nextCard();
+            if (!d) break; // no quedan envíos
+            sendCard(d).then(function (ok) {
+                if (!ok) { errors++; return; }
+                errors = 0;
+                sentCount++;
+                if (counterEl) counterEl.textContent = sentCount;
+                if (navigator.vibrate) navigator.vibrate(15);
+            });
+        }
+        if (errors >= RS_MAX_ERRORS) UI.ErrorMessage("Muchos errores seguidos. Vuelve a pulsar para continuar");
+        looping = false;
+        stopHold();
     }
     function startHold(e) {
         e.preventDefault();
-        if (window._rsHoldTimer) return;
+        if (holding || e.repeat) return; // mantener Enter repite keydown
+        // Si solo quedan fallidos, se reintentan todos una vez
+        if (!nextCard()) cardData.forEach(function (d) { if (d.status === "failed") d.status = undefined; });
+        holding = true;
         holdBtn.classList.add("rs-hold-active");
-        fireSend();
-        window._rsHoldTimer = setInterval(fireSend, 260);
+        loop();
     }
     function stopHold() {
-        clearInterval(window._rsHoldTimer);
-        window._rsHoldTimer = null;
+        holding = false;
         holdBtn.classList.remove("rs-hold-active");
     }
     holdBtn.addEventListener("mousedown", startHold);
     holdBtn.addEventListener("touchstart", startHold, { passive: false });
+    holdBtn.addEventListener("contextmenu", function (e) { e.preventDefault(); }); // pulsación larga en móvil
     ["mouseup", "mouseleave", "touchend", "touchcancel"].forEach(function (ev) {
         holdBtn.addEventListener(ev, stopHold);
     });
-}
 
-// ── Enviar recursos ──────────────────────────────────────────
-function sendResource(sourceID, targetID, woodAmount, stoneAmount, ironAmount, rowNr) {
-    $(".rs-btn-send-card").prop("disabled", true);
-
-    setTimeout(function () {
-        $("#rs-card-" + rowNr).remove();
-        $(".rs-btn-send-card").prop("disabled", false);
-        var firstBtn = $(".rs-btn-send-card")[0];
-        if (firstBtn) firstBtn.focus();
-
-        var remaining = $(".rs-village-card").length;
-        if (remaining === 0) {
-            if (window._rsHoldTimer) { clearInterval(window._rsHoldTimer); window._rsHoldTimer = null; }
-            $("#rs-hold-btn").removeClass("rs-hold-active");
-            $(".rs-hold-bar").slideUp(150);
-            showRSAlert(langShinko[21]);
-        }
-    }, 200);
-
-    TribalWars.post("market", { ajaxaction: "map_send", village: sourceID },
-        { target_id: targetID, wood: woodAmount, stone: stoneAmount, iron: ironAmount },
-        function (e) {
-            Dialog.close();
-            UI.SuccessMessage(e.message);
-            totalWoodSent  += woodAmount;
-            totalStoneSent += stoneAmount;
-            totalIronSent  += ironAmount;
-            $("#rs-wood-sent").text(numberWithCommas(totalWoodSent));
-            $("#rs-stone-sent").text(numberWithCommas(totalStoneSent));
-            $("#rs-iron-sent").text(numberWithCommas(totalIronSent));
-            saveRecentCoord(coordinate, sendBack[1]);
-        }, !1
-    );
+    // Enter: un toque = un envío; mantenido = igual que el botón.
+    // Solo si el foco está en la lista o en ningún sitio, para no molestar al resto de la página.
+    if (window._rsKeysOff) window._rsKeysOff();
+    function onKeyDown(e) {
+        if (e.key !== "Enter" || !grid.isConnected || document.querySelector(".rs-overlay")) return;
+        var t = e.target;
+        if (t !== document.body && !(t.closest && t.closest(".rs-cards-section") && !t.closest("a"))) return;
+        if (nextCard() || hasFailed()) startHold(e);
+    }
+    function onKeyUp(e) { if (e.key === "Enter") stopHold(); }
+    window.addEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keyup", onKeyUp, true);
+    window.addEventListener("blur", stopHold);
+    window._rsStopHold = stopHold;
+    window._rsKeysOff = function () {
+        window.removeEventListener("keydown", onKeyDown, true);
+        window.removeEventListener("keyup", onKeyUp, true);
+        window.removeEventListener("blur", stopHold);
+    };
 }
 
 // ── Alert modal ──────────────────────────────────────────────
@@ -812,7 +907,7 @@ function showRSHelp() {
 
           <div class="rs-help-block">
             <div class="rs-help-tag">4 · Tabla de envíos</div>
-            <p class="rs-help-p">Lista todas las aldeas propias que tienen recursos disponibles para enviar, ordenadas por distancia al destino. Pulsa <strong>"Enviar recursos"</strong> en cada fila para ejecutar el envío. La fila desaparece tras el envío y el contador superior se actualiza.</p>
+            <p class="rs-help-p">Lista todas las aldeas propias que tienen recursos disponibles para enviar, ordenadas por distancia al destino. Pulsa <strong>"Enviar recursos"</strong> en cada fila para ejecutar el envío. También puedes mantener pulsado el botón grande o la tecla <strong>Enter</strong> para enviarlas todas seguidas. Si un envío falla, pasa al final con el botón <strong>"Reintentar"</strong> y se sigue con el siguiente.</p>
           </div>
 
           <div class="rs-help-block">
@@ -892,7 +987,8 @@ function coordToId(coord) {
         sendBack = [d.villages[0].id, d.villages[0].name, d.villages[0].image,
                     d.villages[0].player_name, d.villages[0].points,
                     d.villages[0].x, d.villages[0].y];
-        createList();
+        // Con muchas aldeas la lista puede tardar más que el destino: se espera a tenerla
+        rsVillagesReady.done(createList);
     });
 }
 
