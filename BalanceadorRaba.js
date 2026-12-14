@@ -587,7 +587,7 @@ function showRabaHelp(){
                 <div class="raba-help-section raba-help-tips">
                     <div class="raba-help-stitle">✨ Consejos</div>
                     <ul class="raba-help-list">
-                        <li>Pulsa <b>Enter</b> para enviar rápidamente el primer envío de la lista.</li>
+                        <li>Pulsa <b>Enter</b> para enviar el primer envío de la lista, o mantenlo pulsado para enviarlos todos seguidos.</li>
                         <li>Las zonas se recalculan aleatoriamente en cada ejecución: vigila la distancia máxima.</li>
                         <li>Usa el botón ← en los resultados para volver, ajustar y recalcular sin recargar.</li>
                     </ul>
@@ -820,7 +820,6 @@ input.raba-step-val:focus{border-color:var(--r-p2);box-shadow:0 0 0 2px rgba(var
     background:linear-gradient(135deg,var(--r-p1),var(--r-p3));color:#fff;font-weight:700;border:none;}
 #raba-results-overlay table tr:first-child td a,
 #raba-results-overlay table tr:first-child td font{color:#fff !important;}
-#raba-results-overlay table.scriptTableAlternate tr:nth-child(even):not(:first-child){background:var(--r-card);}
 #raba-results-overlay table tr:hover:not(:first-child){background:var(--r-soft);}
 #raba-results-overlay table a{color:var(--r-p2);text-decoration:none;}
 #raba-results-overlay table a:hover{text-decoration:underline;}
@@ -934,8 +933,8 @@ input.raba-step-val:focus{border-color:var(--r-p2);box-shadow:0 0 0 2px rgba(var
     position:sticky;top:0;z-index:2;}
 .raba-table-wrap table tbody tr td{
     padding:9px 12px;border-bottom:1px solid var(--r-soft);text-align:center;
-    background:var(--r-surface)!important;color:var(--r-ink)!important;font-weight:normal!important;transition:background .1s;}
-.raba-table-wrap table tbody tr:nth-child(even) td{background:var(--r-alt)!important;}
+    background:var(--r-surface)!important;color:var(--r-ink)!important;font-weight:normal!important;}
+.raba-table-wrap table tbody tr.raba-row-alt td{background:var(--r-alt)!important;}
 .raba-table-wrap table tbody tr:hover td{background:var(--r-soft)!important;}
 
 /* ===== Nr badge ===== */
@@ -958,7 +957,6 @@ input.raba-step-val:focus{border-color:var(--r-p2);box-shadow:0 0 0 2px rgba(var
     transition:opacity .15s,transform .12s;white-space:nowrap;letter-spacing:.2px;}
 .raba-send-btn:hover:not(:disabled){opacity:.85;transform:scale(1.05);}
 .raba-send-btn:disabled{opacity:.4;cursor:not-allowed;transform:none;}
-.raba-row-sending td{opacity:.5;}
 
 /* ===== Leyenda flotante mapa ===== */
 #raba-map-legend{
@@ -1941,7 +1939,7 @@ function getDataProduction(){
             rabaPageTick(current_url)
             let start_ajax=new Date().getTime()
             if (urls.length >= 0 && current_url!="stop") {
-                $.ajax({
+                rabaGetPage({
                     url: current_url,
                     method: 'get',
                     success: (data) => {
@@ -2101,7 +2099,7 @@ function getDataIncoming(){
             rabaPageTick(current_url)
             let start_ajax=new Date().getTime()
             if (urls.length >= 0 && current_url!="stop") {
-                $.ajax({
+                rabaGetPage({
                     url: current_url,
                     method: 'get',
                     success: (data) => {
@@ -2173,8 +2171,21 @@ function getDataIncoming(){
 // Versión asíncrona: no congela la página mientras espera al servidor
 function httpGetAsync(theUrl){
     return new Promise((resolve,reject)=>{
-        $.ajax({ url: theUrl, method: "get", success: resolve, error: reject })
+        $.ajax({ url: theUrl, method: "get", error: reject, success: (data)=>{
+            rabaLastPage = { url: theUrl, data: data }
+            resolve(data)
+        }})
     })
+}
+
+// Última página leída con httpGetAsync. Si no hay paginación, la lista de páginas es esa
+// misma URL: se reutiliza una vez en lugar de volver a descargarla.
+var rabaLastPage = null
+function rabaGetPage(opts){
+    let cached = rabaLastPage
+    rabaLastPage = null
+    if(cached && cached.url === opts.url) setTimeout(()=> opts.success(cached.data), 0)
+    else $.ajax(opts)
 }
 
 // Muestra en el loader qué página se está leyendo
@@ -2214,11 +2225,13 @@ async function createTable(list_launches,obj_stats,list_production,list_clusters
                 <div class="raba-empty-desc">No hay envíos necesarios. Tus aldeas ya están perfectamente equilibradas.</div>
             </div>`;
         }
-        let rows = "";
+        let rows = "", failedRows = ""; // los fallidos van al final, para no estorbar
         for(let i=0;i<list_launches.length;i++){
             let l = list_launches[i];
-            let data = JSON.stringify(l.send_resources);
-            rows += `<tr class="raba-send-row">
+            let failed = l.status === "failed";
+            if(l.status === "sent" || l.status === "sending") continue;
+            let label = l.status === "unknown" ? "❓ Sin confirmar" : failed ? "🔁 Reintentar" : "📤 Enviar";
+            let row = `<tr class="raba-send-row${i % 2 ? " raba-row-alt" : ""}">
                 <td><span class="raba-nr-badge">${i+1}</span></td>
                 <td><a href="${game_data.link_base_pure}info_village&id=${l.target_id}" class="raba-village-link" style="color:var(--r-p2)!important;font-weight:700;text-decoration:none;">${l.name_destination}</a></td>
                 <td>${l.distance.toFixed(1)}</td>
@@ -2226,8 +2239,9 @@ async function createTable(list_launches,obj_stats,list_production,list_clusters
                 <td class="hide_mobile">${formatNumber(l.total_wood)}</td>
                 <td class="hide_mobile">${formatNumber(l.total_stone)}</td>
                 <td class="hide_mobile">${formatNumber(l.total_iron)}</td>
-                <td><button class="raba-send-btn btn_send" target_id="${l.target_id}" data='${data}'>📤 Enviar</button></td>
+                <td><button class="raba-send-btn btn_send${failed ? " raba-failed" : ""}" target_id="${l.target_id}" ${l.status === "unknown" ? "disabled" : ""}>${label}</button></td>
             </tr>`;
+            if(failed) failedRows += row; else rows += row;
         }
         return `<table class="scriptTableAlternate">
             <thead><tr>
@@ -2240,7 +2254,7 @@ async function createTable(list_launches,obj_stats,list_production,list_clusters
                 <td class="hide_mobile"><a href="#" id="sort_iron" class="raba-sort-link"><img src="https://dsen.innogamescdn.com/asset/c2e59f13/graphic/buildings/iron.png" style="width:14px;height:14px;vertical-align:-2px;"></a></td>
                 <td>Acción</td>
             </tr></thead>
-            <tbody>${rows}</tbody>
+            <tbody>${rows}${failedRows}</tbody>
         </table>`;
     }
 
@@ -2306,7 +2320,9 @@ async function createTable(list_launches,obj_stats,list_production,list_clusters
     $("#btn_cluster").on("click", ()=>{ createTableClusters(list_clusters_stats); });
 
     ///////////////////////////////////////////events sort/////////////////////////////////////////
-    function reRender(){ document.getElementById("table_view").innerHTML = buildSendTable(); bindSortAndSend(); }
+    function reRender(){
+        if(!document.getElementById("table_view")) return; // panel cerrado
+        document.getElementById("table_view").innerHTML = buildSendTable(); bindSortAndSend(); }
 
     function bindSortAndSend(){
         if(game_data.device != "desktop") $(".hide_mobile").hide();
@@ -2327,31 +2343,43 @@ async function createTable(list_launches,obj_stats,list_production,list_clusters
     }
     bindSortAndSend();
 
-    ///////////////////////////////////////////envío (uno a la vez)/////////////////////////////////////////
-    // Un único flag "busy" en vez de desactivar todos los botones: con cientos de filas
-    // tocar cada botón en cada envío era lo que hacía que todo fuese a tirones.
-    let busy = false;
-    const MIN_GAP_MS = 200; // ritmo mínimo entre envíos (protección anti-spam del juego)
+    ///////////////////////////////////////////envío/////////////////////////////////////////
+    // Los envíos salen a ritmo fijo SIN esperar respuesta, y la fila desaparece al momento.
+    // Si un envío falla (p. ej. sin mercaderes), su fila pasa al final y se sigue con el siguiente.
+    // l.status: undefined = pendiente · "sending" · "sent" · "failed" · "unknown" (sin respuesta)
+    const SEND_GAP_MS = 200; // 5 por segundo
+    let inFlight = 0;
+    let lastSend = 0;
+    let launch_by_id = new Map(list_launches.map(l=> [String(l.target_id), l]));
+    let table_view = document.getElementById("table_view");
+    let hold_sub = document.querySelector("#raba_hold_btn .raba-hold-sub");
+
+    function canSend(){ return Date.now() - lastSend >= SEND_GAP_MS; }
+    function nextButton(){ return table_view.querySelector(".btn_send:not(:disabled):not(.raba-failed)"); }
+    function hasFailed(){ return list_launches.some(l=> l.status === "failed"); }
+    function showPending(){
+        if(hold_sub) hold_sub.textContent = inFlight > 0
+            ? `esperando confirmación de ${inFlight} · no cierres la página`
+            : "para enviar todos los envíos";
+    }
 
     async function sendRow(btn){
-        if(busy || !btn) return false;
-        busy = true;
-        let row = btn.closest(".raba-send-row");
-        if(row) row.classList.add("raba-row-sending");
-        btn.disabled = true;
-        let t0 = Date.now();
-        let ok = await sendResources(btn.getAttribute("target_id"), JSON.parse(btn.getAttribute("data")));
-        let wait = MIN_GAP_MS - (Date.now() - t0);
-        if(wait > 0) await new Promise(r=> setTimeout(r, wait));
-        if(ok){
-            if(row) row.remove();
-        } else {
-            btn.disabled = false;
-            if(row) row.classList.remove("raba-row-sending");
-        }
-        busy = false;
-        if(!document.querySelector("#table_view .raba-send-row")) showAllDone();
-        return ok;
+        let l = btn && launch_by_id.get(btn.getAttribute("target_id"));
+        if(!l || (l.status && l.status !== "failed") || !canSend()) return false;
+        l.status = "sending";
+        inFlight++;
+        lastSend = Date.now();
+        btn.closest(".raba-send-row").remove();
+        showPending();
+
+        let result = await sendResources(l.target_id, l.send_resources);
+        inFlight--;
+        // Sin respuesta puede haberse enviado igualmente: no se reintenta para no duplicar
+        l.status = result === true ? "sent" : result === null ? "unknown" : "failed";
+        showPending();
+        if(result !== true) reRender();
+        if(list_launches.every(x=> x.status === "sent")) showAllDone();
+        return result === true;
     }
 
     function showAllDone(){
@@ -2369,15 +2397,11 @@ async function createTable(list_launches,obj_stats,list_production,list_clusters
         if(btn && !btn.disabled) sendRow(btn);
     });
 
-    window.onkeydown = function(e){
-        if(e.which != 13 || busy) return;
-        let btn = document.querySelector("#table_view .btn_send:not(:disabled)");
-        if(btn){ e.preventDefault(); sendRow(btn); }
-    };
-
     ///////////////////////////////////////////mantener pulsado para enviar todo/////////////////////////////////////////
-    // Bucle secuencial: espera la respuesta de cada envío antes del siguiente.
-    // Solo se detiene al soltar o cuando ya no quedan filas (nunca por ir lento).
+    // Lanza un envío cada SEND_GAP_MS mientras se mantiene pulsado.
+    // Los que fallan se saltan; al volver a pulsar cuando solo quedan fallidos, se reintentan una vez.
+    // Se detiene al soltar, al acabar las filas o tras MAX_ERRORS seguidos (sesión caída, captcha...).
+    const MAX_ERRORS = 15;
     function bindHoldSend(){
         let holdBtn = document.getElementById("raba_hold_btn");
         if(!holdBtn) return;
@@ -2390,26 +2414,29 @@ async function createTable(list_launches,obj_stats,list_production,list_clusters
             if(looping) return;
             looping = true;
             let errors = 0;
-            while(holding){
-                let btn = document.querySelector("#table_view .btn_send:not(:disabled)");
+            while(holding && errors < MAX_ERRORS){
+                if(!canSend()){ await new Promise(r=> setTimeout(r, 20)); continue; }
+                let btn = nextButton();
                 if(!btn) break;                       // no quedan envíos
-                if(busy){ await new Promise(r=> setTimeout(r, 50)); continue; }
-                let ok = await sendRow(btn);
-                if(ok){
+                sendRow(btn).then(ok=>{
+                    if(!ok){ errors++; return; }
                     errors = 0;
                     sentCount++;
                     if(counterEl) counterEl.textContent = sentCount;
                     if(navigator.vibrate) navigator.vibrate(15);
-                } else if(++errors >= 3){
-                    rabaToast("⏸️ Varios errores seguidos, envío pausado", "error");
-                    break;
-                }
+                });
             }
+            if(errors >= MAX_ERRORS) rabaToast("⏸️ Muchos errores seguidos. Vuelve a pulsar para continuar", "error");
             looping = false;
             stopHold();
         }
         function startHold(e){
             e.preventDefault();
+            if(holding || e.repeat) return; // mantener Enter repite keydown
+            if(!nextButton() && hasFailed()){
+                list_launches.forEach(l=>{ if(l.status === "failed") l.status = undefined; });
+                reRender();
+            }
             holding = true;
             holdBtn.classList.add("raba-hold-active");
             loop();
@@ -2423,7 +2450,22 @@ async function createTable(list_launches,obj_stats,list_production,list_clusters
         holdBtn.addEventListener("touchstart", startHold, {passive:false});
         holdBtn.addEventListener("contextmenu", e=> e.preventDefault()); // pulsación larga en móvil
         ["mouseup","mouseleave","touchend","touchcancel"].forEach(ev=> holdBtn.addEventListener(ev, stopHold));
-        window.addEventListener("blur", stopHold);
+        window.onblur = stopHold;
+
+        // Enter: un toque = un envío; mantenido = igual que el botón
+        if(window._rabaKeysOff) window._rabaKeysOff();
+        function onKeyDown(e){
+            if(e.key !== "Enter" || !$("#raba-results-overlay").is(":visible") || !(nextButton() || hasFailed())) return;
+            if(e.target.closest && e.target.closest("input,textarea,select,a,[contenteditable]")) return;
+            startHold(e);
+        }
+        function onKeyUp(e){ if(e.key === "Enter") stopHold(); }
+        window.addEventListener("keydown", onKeyDown, true);
+        window.addEventListener("keyup", onKeyUp, true);
+        window._rabaKeysOff = ()=>{
+            window.removeEventListener("keydown", onKeyDown, true);
+            window.removeEventListener("keyup", onKeyUp, true);
+        };
     }
     bindHoldSend();
 
@@ -2595,12 +2637,12 @@ function sendResources(target_id,data) {
         "h" : window.csrf_token,     
     }
 
-    // Devuelve una promesa (true = enviado) para poder encadenar los envíos de uno en uno.
+    // Devuelve una promesa : true = enviado, false = error, null = sin respuesta.
     return new Promise(resolve=>{
         let done = false;
         let finish = (ok)=>{ if(done) return; done = true; clearTimeout(guard); resolve(ok); };
         // Si el servidor no contesta, no bloqueamos el bucle para siempre
-        let guard = setTimeout(()=>{ rabaToast("⌛ El servidor tarda en responder", "error"); finish(false); }, 15000);
+        let guard = setTimeout(()=>{ rabaToast("⌛ El servidor tarda en responder", "error"); finish(null); }, 120000);
         try{
             TribalWars.post("market",options, data, function(response) {
                 rabaToast("📤 Recursos enviados correctamente", "success");
@@ -2766,7 +2808,7 @@ function getTemplates(){
             rabaPageTick(current_url)
             let start_ajax=new Date().getTime()
             if (urls.length >= 0 && current_url!="stop") {
-                $.ajax({
+                rabaGetPage({
                     url: current_url,
                     method: 'get',
                     success: (data) => {
@@ -2935,7 +2977,7 @@ function getDataBuildings(){
             rabaPageTick(current_url)
             let start_ajax=new Date().getTime()
             if (urls.length >= 0 && current_url!="stop") {
-                $.ajax({
+                rabaGetPage({
                     url: current_url,
                     method: 'get',
                     success: (data) => {
@@ -3244,13 +3286,14 @@ function insideGetCluster(data,options){
         let list_coord=result_cluster[i].data
         for(let j=0;j<list_coord.length;j++){
             for(let k=j+1;k<list_coord.length;k++){
-                let dist=getDistance(list_coord[j],list_coord[k])
-                maxDistance=(maxDistance > dist)?maxDistance:dist
+                let dx=list_coord[j][0]-list_coord[k][0], dy=list_coord[j][1]-list_coord[k][1]
+                let dist2=dx*dx+dy*dy // la raíz se calcula una sola vez, al final
+                if(dist2 > maxDistance) maxDistance=dist2
             }
         }
     }
     // console.log("maxDistance",maxDistance)
-    result_cluster.maxDistance=maxDistance
+    result_cluster.maxDistance=Math.sqrt(maxDistance)
     return result_cluster
 
     
@@ -3281,13 +3324,15 @@ function getClustersWithParams(data ,numberOfClusters, distanceFunction, vectorF
 
 	    assignDataToClusters(data, clusters, distanceFunction, vectorFunction);
 
+		var previousMeans = clusters.map(function (c) { return c.mean; });
 		updateMeans(clusters, vectorFunction);
-
-		var meansDistance = getMeansDistance(clusters, vectorFunction, distanceFunction);
-
-	    //iterations.push(meansDistance);
-        // console.log(numOfInterations + ': ' + meansDistance);
         numOfInterations++;
+
+		// Si ningún centro se ha movido, las siguientes vueltas darían exactamente lo mismo
+		var converged = clusters.every(function (c, i) {
+			return c.mean.every(function (v, d) { return v === previousMeans[i][d]; });
+		});
+		if (converged) break;
 	}
 	
 	// console.log(getMeansDistance(clusters, vectorFunction, distanceFunction));
